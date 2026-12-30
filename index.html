@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Customer Service Middle East</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 :root{--bg:#090e1b;--panel:#111a2c;--line:#25334a;--blue:#5487ff;--muted:#91a2bd;--white:#f4f7ff}
 *{box-sizing:border-box}
@@ -114,6 +114,7 @@ form{display:grid;gap:7px}
 </section>
 
 <script>
+document.addEventListener("DOMContentLoaded",()=>{
 const SUPABASE_URL="https://rbzydybiygyoeyxnxuqw.supabase.co";
 const SUPABASE_KEY="sb_publishable_lxPjOLQSOLfhWDq6CjqFkQ_xB6wywqG";
 const db=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY);
@@ -298,6 +299,7 @@ if(error)alert(error.message);else await loadTickets();
 }
 
 start();
+});
 </script>
 </body>
 </html>
