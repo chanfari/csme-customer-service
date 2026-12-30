@@ -56,6 +56,13 @@ $$;
 revoke all on function public.workspace_role(uuid) from public, anon;
 grant execute on function public.workspace_role(uuid) to authenticated;
 
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on public.workspaces to authenticated;
+grant select, insert, update, delete on public.workspace_members to authenticated;
+grant select, insert, update, delete on public.apps to authenticated;
+grant select, insert, update, delete on public.tickets to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+
 alter table public.workspaces enable row level security;
 alter table public.workspace_members enable row level security;
 alter table public.apps enable row level security;
@@ -137,6 +144,10 @@ on conflict (id) do update
 set public=false,
     file_size_limit=excluded.file_size_limit,
     allowed_mime_types=excluded.allowed_mime_types;
+
+grant usage on schema storage to anon, authenticated;
+grant insert on storage.objects to anon, authenticated;
+grant select on storage.objects to authenticated;
 
 drop policy if exists "public can upload support ticket media" on storage.objects;
 create policy "public can upload support ticket media"

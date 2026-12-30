@@ -56,7 +56,7 @@ form{display:grid;gap:7px}
 <button type="submit">تسجيل الدخول</button>
 <button type="button" class="secondary" id="signup">إنشاء حساب جديد</button>
 </form>
-<p class="muted">استخدم حساب Supabase Auth الخاص بك. لا توجد بيانات دخول افتراضية؛ أنشئ حسابًا من هنا إذا لم يكن لديك حساب مستخدم بعد.</p>
+<p class="muted">للانضمام إلى فريق موجود، أنشئ حسابًا بهذا البريد ثم اطلب من المالك إضافتك من تبويب الفريق.</p>
 <div class="public-ticket">
 <h2>أرسل مشكلة إلى فريق الدعم</h2>
 <form id="publicTicketForm">
@@ -108,8 +108,18 @@ form{display:grid;gap:7px}
 <section id="apps" class="tab card hidden">
 <div class="row">
 <h2>التطبيقات والمنصات</h2>
-<button id="addApp" class="hidden">+ إضافة تطبيق</button>
+<button id="addApp" class="hidden" type="button">+ إضافة تطبيق</button>
 </div>
+<form id="addAppForm" class="hidden">
+<input id="newAppName" placeholder="اسم التطبيق" required>
+<select id="newAppPlatform" required>
+<option value="Android">Android</option>
+<option value="iOS">iOS</option>
+<option value="Web">Web</option>
+</select>
+<button type="submit">حفظ التطبيق</button>
+</form>
+<div id="appMessage" role="status" aria-live="polite"></div>
 <div id="appsList"></div>
 </section>
 
@@ -118,6 +128,7 @@ form{display:grid;gap:7px}
 <h2>مركز التذاكر</h2>
 <button id="addTicket" class="hidden">+ تذكرة جديدة</button>
 </div>
+<div id="ticketMessage" role="status" aria-live="polite"></div>
 <div id="ticketsList"></div>
 </section>
 
@@ -145,6 +156,18 @@ function authErrorMessage(error){
 const message=String(error?.message||"");
 if(/failed to fetch|network|fetch failed/i.test(message)){
 return "تعذر الاتصال بخادم تسجيل الدخول. تحقق من رابط Supabase في إعدادات الموقع واتصال الإنترنت، ثم أعد المحاولة.";
+}
+if(/signups? (are )?not allowed|signup is disabled|signups disabled/i.test(message)){
+return "التسجيل معطّل في Supabase. فعّل Allow new users to sign up من Authentication ثم Sign In / Providers.";
+}
+if(/user already registered|already been registered/i.test(message)){
+return "هذا البريد مسجّل من قبل. سجّل الدخول بدل إنشاء حساب جديد.";
+}
+if(/email not confirmed/i.test(message)){
+return "أكد بريدك الإلكتروني من رسالة Supabase ثم حاول تسجيل الدخول.";
+}
+if(/password should be at least|password.*characters/i.test(message)){
+return "كلمة المرور قصيرة؛ أدخل 6 أحرف على الأقل.";
 }
 return message||"تعذر إكمال العملية. حاول مرة أخرى.";
 }
@@ -177,15 +200,22 @@ msg(authErrorMessage(error));
 
 $("signup").onclick=async()=>{
 if(!db){msg("تعذر تحميل مكتبة Supabase. تحقق من اتصال الإنترنت ثم أعد تحميل الصفحة.");return;}
+if(!$("loginForm").reportValidity())return;
 msg("جار إنشاء الحساب...");
+const button=$("signup");
+button.disabled=true;
 try{
 const {data,error}=await db.auth.signUp({
 email:$("email").value,password:$("password").value
 });
 if(error)msg(authErrorMessage(error));
-else msg(data.session?"تم إنشاء الحساب":"تحقق من بريدك الإلكتروني لتأكيد الحساب.");
+else msg(data.session
+?"تم إنشاء الحساب وتسجيل الدخول. إذا كنت تنضم إلى فريق، اطلب من المالك إضافتك."
+:"تم إنشاء الحساب. افتح رسالة التأكيد في بريدك الإلكتروني، ثم سجّل الدخول واطلب من المالك إضافتك للفريق.");
 }catch(error){
 msg(authErrorMessage(error));
+}finally{
+button.disabled=false;
 }
 };
 
@@ -269,35 +299,40 @@ finally{loading=false;}
 }
 
 async function loadWorkspace(){
-const {data,error}=await db.from("workspaces")
-.select("*").eq("owner_id",user.id).limit(1).maybeSingle();
+const {data:memberships,error:membershipError}=await db.from("workspace_members")
+.select("workspace_id,role").eq("user_id",user.id);
+if(membershipError){alert("تعذر تحميل عضوية الفريق: "+membershipError.message);return;}
 
+const teamMembership=memberships?.find(member=>member.role!=="owner");
+if(teamMembership){
+const {data:teamWorkspace,error:teamError}=await db.from("workspaces")
+.select("*").eq("id",teamMembership.workspace_id).maybeSingle();
+if(teamError){alert("خطأ مساحة العمل: "+teamError.message);return;}
+workspace=teamWorkspace;
+currentRole=teamMembership.role;
+}
+
+if(!workspace){
+const {data:ownedWorkspace,error}=await db.from("workspaces")
+.select("*").eq("owner_id",user.id).limit(1).maybeSingle();
 if(error){alert("خطأ مساحة العمل: "+error.message);return;}
-workspace=data;
+workspace=ownedWorkspace;
 currentRole=workspace?"owner":null;
-if(workspace){
-const {data:ownerMembership}=await db.from("workspace_members")
-.select("user_id").eq("workspace_id",workspace.id).eq("user_id",user.id).maybeSingle();
-if(!ownerMembership){
-await db.from("workspace_members").insert({
+}
+
+if(workspace&&currentRole==="owner"&&!memberships?.some(member=>member.workspace_id===workspace.id)){
+const {error:ownerMembershipError}=await db.from("workspace_members").insert({
 workspace_id:workspace.id,user_id:user.id,role:"owner"
 });
+if(ownerMembershipError)alert("تعذر حفظ عضوية المالك: "+ownerMembershipError.message);
 }
-}
-if(!workspace){
-const {data:membership}=await db.from("workspace_members")
-.select("workspace_id,role").eq("user_id",user.id).limit(1).maybeSingle();
-if(membership){
-const {data:memberWorkspace, error:memberError}=await db.from("workspaces")
-.select("*").eq("id",membership.workspace_id).maybeSingle();
-if(memberError){alert("خطأ مساحة العمل: "+memberError.message);return;}
-workspace=memberWorkspace;
-currentRole=membership.role;
-}
-}
+
 if(!workspace){
 const {data:newWs,error:err}=await db.from("workspaces")
-.insert({name:"Sofiane - Customer Service Middle East",owner_id:user.id})
+.insert({
+name:user.email?`${user.email} - مساحة العمل`:"مساحة العمل الجديدة",
+owner_id:user.id
+})
 .select().single();
 if(err){alert("تعذر إنشاء مساحة العمل: "+err.message);return;}
 workspace=newWs;
@@ -311,13 +346,14 @@ await Promise.all([loadApps(),loadTickets(),loadStaff()]);
 }
 
 async function loadApps(){
+const canManageApps=["owner","admin"].includes(currentRole);
+$("addApp").classList.toggle("hidden",!canManageApps);
 const {data,error}=await db.from("apps")
 .select("*").eq("workspace_id",workspace.id)
 .order("created_at",{ascending:false});
 if(error){$("appsList").textContent=error.message;return;}
 apps=data||[];
 $("appCount").textContent=apps.length;
-$("addApp").classList.toggle("hidden",["customer"].includes(currentRole));
 $("appsList").innerHTML=apps.map(app=>`
 <div class="item row">
 <div><b>${esc(app.name)}</b><br><small>${esc(app.platform||"")} · ${esc(app.status||"active")}</small></div>
@@ -329,12 +365,17 @@ async function loadTickets(){
 const {data,error}=await db.from("tickets")
 .select("*").eq("workspace_id",workspace.id)
 .order("created_at",{ascending:false});
-if(error){$("ticketsList").textContent=error.message;return;}
+if(error){
+$("ticketMessage").textContent="تعذر استلام التذاكر: "+error.message;
+$("ticketsList").textContent="";
+return;
+}
+$("ticketMessage").textContent="";
 tickets=data||[];
 $("ticketCount").textContent=tickets.length;
 $("openCount").textContent=tickets.filter(ticket=>!["closed","resolved"].includes(ticket.status)).length;
 $("closedCount").textContent=tickets.filter(ticket=>["closed","resolved"].includes(ticket.status)).length;
-$("addTicket").classList.toggle("hidden",["customer"].includes(currentRole));
+$("addTicket").classList.toggle("hidden",!["owner","admin","staff"].includes(currentRole));
 const renderedTickets=await Promise.all(tickets.map(async ticket=>{
 const attachmentLinks=await Promise.all((ticket.attachments||[]).map(async (path,index)=>{
 const {data,error}=await db.storage.from("support-ticket-attachments")
@@ -379,27 +420,57 @@ ${["owner","admin"].includes(currentRole)?`
 </div>`).join("")||"<p class='muted'>لا يوجد أعضاء إضافيون بعد.</p>";
 }
 
-$("addApp").onclick=async()=>{
-const name=prompt("اسم التطبيق:");
-if(!name)return;
-const platform=prompt("المنصة (Android / iOS / Web):","Android")||"Web";
+$("addApp").onclick=()=>{
+$("addAppForm").classList.toggle("hidden");
+$("appMessage").textContent="";
+};
+
+$("addAppForm").onsubmit=async event=>{
+event.preventDefault();
+if(!["owner","admin"].includes(currentRole)){
+$("appMessage").textContent="إضافة التطبيقات متاحة للمالك والمسؤول فقط.";
+return;
+}
+$("appMessage").textContent="جار إضافة التطبيق...";
+const button=$("addAppForm").querySelector("button[type=submit]");
+button.disabled=true;
+try{
 const {error}=await db.from("apps").insert({
-workspace_id:workspace.id,name,platform,status:"active"
+workspace_id:workspace.id,
+name:$("newAppName").value.trim(),
+platform:$("newAppPlatform").value,
+status:"active"
 });
-if(error)alert(error.message);else await loadApps();
+if(error)throw error;
+$("addAppForm").reset();
+$("addAppForm").classList.add("hidden");
+$("appMessage").textContent="تمت إضافة التطبيق.";
+await loadApps();
+}catch(error){
+$("appMessage").textContent="تعذرت إضافة التطبيق: "+error.message;
+}finally{
+button.disabled=false;
+}
 };
 
 $("addTicket").onclick=async()=>{
 const subject=prompt("عنوان التذكرة:");
 if(!subject)return;
 const customer=prompt("اسم العميل:")||"عميل";
+const customerAppId=prompt("معرّف العميل داخل تطبيق الدردشة الصوتية:");
+if(!customerAppId)return;
 const description=prompt("تفاصيل الطلب:")||"";
 const {error}=await db.from("tickets").insert({
 workspace_id:workspace.id,
-subject,customer_name:customer,description,
+subject,customer_name:customer,customer_app_id:customerAppId,description,
 status:"open",priority:"normal",created_by:user.id
 });
-if(error)alert(error.message);else await loadTickets();
+if(error){
+$("ticketMessage").textContent="تعذر إنشاء التذكرة: "+error.message;
+}else{
+await loadTickets();
+$("ticketMessage").textContent="تم إنشاء التذكرة واستلامها.";
+}
 };
 
 $("addStaff").onclick=async()=>{
