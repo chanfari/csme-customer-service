@@ -189,6 +189,10 @@ begin
     raise exception 'Ticket subject is required';
   end if;
 
+  if coalesce(length(trim(p_customer_app_id)),0)=0 then
+    raise exception 'App user ID is required';
+  end if;
+
   if cardinality(coalesce(p_attachment_paths,'{}')) > 5 then
     raise exception 'A maximum of 5 attachments is allowed';
   end if;
