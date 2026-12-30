@@ -53,7 +53,7 @@ form{display:grid;gap:7px}
 <button type="submit">تسجيل الدخول</button>
 <button type="button" class="secondary" id="signup">إنشاء حساب جديد</button>
 </form>
-<p class="muted">منصة إدارة خدمة العملاء والمستخدمين الجدد.</p>
+<p class="muted">استخدم حساب Supabase Auth الخاص بك. لا توجد بيانات دخول افتراضية؛ أنشئ حسابًا من هنا إذا لم يكن لديك حساب مستخدم بعد.</p>
 </section>
 
 <section id="app" class="hidden">
@@ -121,6 +121,13 @@ const db=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY);
 let user=null,workspace=null,apps=[],tickets=[],loading=false;
 const $=id=>document.getElementById(id);
 function msg(text){$("message").textContent=text}
+function authErrorMessage(error){
+const message=String(error?.message||"");
+if(/failed to fetch|network|fetch failed/i.test(message)){
+return "تعذر الاتصال بخادم تسجيل الدخول. تحقق من رابط Supabase في إعدادات الموقع واتصال الإنترنت، ثم أعد المحاولة.";
+}
+return message||"تعذر إكمال العملية. حاول مرة أخرى.";
+}
 function showTab(tab){
 document.querySelectorAll(".tab").forEach(x=>x.classList.add("hidden"));
 $(tab).classList.remove("hidden");
@@ -138,20 +145,28 @@ $("loginForm").onsubmit=async event=>{
 event.preventDefault();
 if(!db){msg("تعذر تحميل مكتبة Supabase. تحقق من اتصال الإنترنت ثم أعد تحميل الصفحة.");return;}
 msg("جار تسجيل الدخول...");
+try{
 const {error}=await db.auth.signInWithPassword({
 email:$("email").value,password:$("password").value
 });
-if(error)msg(error.message);
+if(error)msg(authErrorMessage(error));
+}catch(error){
+msg(authErrorMessage(error));
+}
 };
 
 $("signup").onclick=async()=>{
 if(!db){msg("تعذر تحميل مكتبة Supabase. تحقق من اتصال الإنترنت ثم أعد تحميل الصفحة.");return;}
 msg("جار إنشاء الحساب...");
+try{
 const {data,error}=await db.auth.signUp({
 email:$("email").value,password:$("password").value
 });
-if(error)msg(error.message);
+if(error)msg(authErrorMessage(error));
 else msg(data.session?"تم إنشاء الحساب":"تحقق من بريدك الإلكتروني لتأكيد الحساب.");
+}catch(error){
+msg(authErrorMessage(error));
+}
 };
 
 $("logout").onclick=()=>db?.auth.signOut();
