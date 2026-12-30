@@ -4,10 +4,17 @@
 alter table public.workspace_members
 add column if not exists role text;
 
+alter table public.workspace_members
+drop constraint if exists workspace_members_role_check;
+
 update public.workspace_members wm
 set role=case
   when w.owner_id=wm.user_id then 'owner'
-  when wm.role is null or wm.role='owner' then 'staff'
+  when lower(coalesce(wm.role,'')) in ('admin','staff','customer')
+    then lower(wm.role)
+  when lower(coalesce(wm.role,''))='user' then 'customer'
+  when lower(coalesce(wm.role,'')) in ('supervisor','agent','moderator','member','employee')
+    then 'staff'
   else wm.role
 end
 from public.workspaces w
@@ -15,23 +22,15 @@ where wm.workspace_id=w.id;
 
 update public.workspace_members
 set role='staff'
-where role is null;
+where role is null
+   or role not in ('owner','admin','staff','customer');
 
 alter table public.workspace_members
 alter column role set default 'staff';
 
-do $$
-begin
-  if not exists (
-    select 1
-    from pg_constraint
-    where conname='workspace_members_role_check'
-  ) then
-    alter table public.workspace_members
-    add constraint workspace_members_role_check
-    check (role in ('owner','admin','staff','customer'));
-  end if;
-end $$;
+alter table public.workspace_members
+add constraint workspace_members_role_check
+check (role in ('owner','admin','staff','customer'));
 
 create or replace function public.workspace_role(p_workspace_id uuid)
 returns text
