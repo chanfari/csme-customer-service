@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Customer Service Middle East</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+:root{--bg:#090e1b;--panel:#111a2c;--line:#25334a;--blue:#5487ff;--muted:#91a2bd;--white:#f4f7ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--white);font-family:Arial,sans-serif}
+button,input,textarea,select{font:inherit}
+button{cursor:pointer;border:0;border-radius:9px;padding:12px 17px;background:var(--blue);color:white;font-weight:bold}
+input,textarea,select{width:100%;padding:13px;background:#0b1425;border:1px solid var(--line);border-radius:9px;color:white;margin:7px 0}
+header{padding:18px 5%;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
+.logo{font-size:19px;font-weight:bold;color:#75a0ff}
+small,.muted{color:var(--muted)}
+main{max-width:1250px;margin:auto;padding:25px 18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:20px;margin-bottom:17px}
+.auth{max-width:420px;margin:9vh auto}
+h1{font-size:25px}h2{font-size:19px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:13px}
+.stat{background:#14223b;padding:20px;border-radius:12px}
+.stat strong{display:block;font-size:27px;margin-top:10px;color:#79a3ff}
+nav{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}
+nav button{background:#18253b}
+nav button.active{background:var(--blue)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.item{padding:15px 5px;border-bottom:1px solid var(--line)}
+.item:last-child{border:0}
+.secondary{background:#25344c}
+.danger{background:#a33c4b}
+.hidden{display:none!important}
+.tag{background:#203b61;color:#a9caff;padding:5px 9px;border-radius:20px;font-size:12px}
+form{display:grid;gap:7px}
+#message{padding:12px;color:#ffc66d}
+@media(max-width:700px){.grid{grid-template-columns:repeat(2,1fr)}header{padding:15px}main{padding:15px 12px}.stat{padding:13px}}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">CSME | CUSTOMER SERVICE</div>
+<div id="userInfo" class="muted">Middle East Management</div>
+</header>
+
+<section id="auth" class="auth card">
+<h1>مرحباً بك</h1>
+<p class="muted">Customer Service Middle East</p>
+<div id="message" role="status" aria-live="polite"></div>
+<form id="loginForm">
+<input id="email" type="email" placeholder="البريد الإلكتروني" autocomplete="username" required>
+<input id="password" type="password" placeholder="كلمة المرور" autocomplete="current-password" required minlength="6">
+<button type="submit">تسجيل الدخول</button>
+<button type="button" class="secondary" id="signup">إنشاء حساب جديد</button>
+</form>
+<p class="muted">منصة إدارة خدمة العملاء والمستخدمين الجدد.</p>
+</section>
+
+<section id="app" class="hidden">
+<main>
+<div class="row">
+<div>
+<h1>لوحة التحكم الرئيسية</h1>
+<p class="muted">Sofiane - Customer Service Middle East</p>
+</div>
+<button class="danger" id="logout">تسجيل الخروج</button>
+</div>
+
+<div class="grid">
+<div class="stat">التطبيقات<strong id="appCount">0</strong></div>
+<div class="stat">إجمالي التذاكر<strong id="ticketCount">0</strong></div>
+<div class="stat">قيد المعالجة<strong id="openCount">0</strong></div>
+<div class="stat">المغلقة<strong id="closedCount">0</strong></div>
+</div>
+
+<nav aria-label="التنقل">
+<button class="active" data-tab="overview">الرئيسية</button>
+<button data-tab="apps">التطبيقات</button>
+<button data-tab="tickets">التذاكر</button>
+<button data-tab="staff">الفريق</button>
+</nav>
+
+<section id="overview" class="tab card">
+<h2>مركز الإدارة</h2>
+<p class="muted">إدارة جميع تطبيقاتك وطلبات الدعم من مكان واحد.</p>
+<div class="row">
+<button data-open-tab="apps">إدارة التطبيقات</button>
+<button data-open-tab="tickets">إدارة التذاكر</button>
+</div>
+</section>
+
+<section id="apps" class="tab card hidden">
+<div class="row">
+<h2>التطبيقات والمنصات</h2>
+<button id="addApp">+ إضافة تطبيق</button>
+</div>
+<div id="appsList"></div>
+</section>
+
+<section id="tickets" class="tab card hidden">
+<div class="row">
+<h2>مركز التذاكر</h2>
+<button id="addTicket">+ تذكرة جديدة</button>
+</div>
+<div id="ticketsList"></div>
+</section>
+
+<section id="staff" class="tab card hidden">
+<h2>إدارة الفريق</h2>
+<p class="muted">أعضاء مساحة العمل والصلاحيات.</p>
+<div id="staffList"></div>
+</section>
+</main>
+</section>
+
+<script>
+const SUPABASE_URL="https://rbzydybyigyoeyxnxuqw.supabase.co";
+const SUPABASE_KEY="sb_publishable_lxPjOLQSOLfhWDq6CjqFkQ_xB6wywqG";
+const db=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY);
+
+let user=null,workspace=null,apps=[],tickets=[],loading=false;
+const $=id=>document.getElementById(id);
+function msg(text){$("message").textContent=text}
+function showTab(tab){
+document.querySelectorAll(".tab").forEach(x=>x.classList.add("hidden"));
+$(tab).classList.remove("hidden");
+document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active",x.dataset.tab===tab));
+}
+function esc(value){
+return String(value??"").replace(/[&<>"']/g,c=>({
+"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+}[c]));
+}
+document.querySelectorAll("nav button").forEach(button=>button.onclick=()=>showTab(button.dataset.tab));
+document.querySelectorAll("[data-open-tab]").forEach(button=>button.onclick=()=>showTab(button.dataset.openTab));
+
+$("loginForm").onsubmit=async event=>{
+event.preventDefault();
+if(!db){msg("تعذر تحميل مكتبة Supabase. تحقق من اتصال الإنترنت ثم أعد تحميل الصفحة.");return;}
+msg("جار تسجيل الدخول...");
+const {error}=await db.auth.signInWithPassword({
+email:$("email").value,password:$("password").value
+});
+if(error)msg(error.message);
+};
+
+$("signup").onclick=async()=>{
+if(!db){msg("تعذر تحميل مكتبة Supabase. تحقق من اتصال الإنترنت ثم أعد تحميل الصفحة.");return;}
+msg("جار إنشاء الحساب...");
+const {data,error}=await db.auth.signUp({
+email:$("email").value,password:$("password").value
+});
+if(error)msg(error.message);
+else msg(data.session?"تم إنشاء الحساب":"تحقق من بريدك الإلكتروني لتأكيد الحساب.");
+};
+
+$("logout").onclick=()=>db?.auth.signOut();
+
+async function start(){
+if(!db){msg("تعذر تحميل مكتبة Supabase. تحقق من اتصال الإنترنت ثم أعد تحميل الصفحة.");return;}
+const {data,error}=await db.auth.getSession();
+if(error){msg(error.message);return;}
+if(data.session){user=data.session.user;await load();}
+}
+db?.auth.onAuthStateChange((event,session)=>{
+if(event==="SIGNED_IN"&&session){
+user=session.user;
+setTimeout(()=>load(),0);
+}
+if(event==="SIGNED_OUT"){
+user=null;
+workspace=null;
+$("app").classList.add("hidden");
+$("auth").classList.remove("hidden");
+}
+});
+
+async function load(){
+if(loading||!user)return;
+loading=true;
+$("auth").classList.add("hidden");
+$("app").classList.remove("hidden");
+$("userInfo").textContent=user.email;
+try{await loadWorkspace();}
+finally{loading=false;}
+}
+
+async function loadWorkspace(){
+const {data,error}=await db.from("workspaces")
+.select("*").eq("owner_id",user.id).limit(1).maybeSingle();
+
+if(error){alert("خطأ مساحة العمل: "+error.message);return;}
+workspace=data;
+if(!workspace){
+const {data:newWs,error:err}=await db.from("workspaces")
+.insert({name:"Sofiane - Customer Service Middle East",owner_id:user.id})
+.select().single();
+if(err){alert("تعذر إنشاء مساحة العمل: "+err.message);return;}
+workspace=newWs;
+}
+await Promise.all([loadApps(),loadTickets(),loadStaff()]);
+}
+
+async function loadApps(){
+const {data,error}=await db.from("apps")
+.select("*").eq("workspace_id",workspace.id)
+.order("created_at",{ascending:false});
+if(error){$("appsList").textContent=error.message;return;}
+apps=data||[];
+$("appCount").textContent=apps.length;
+$("appsList").innerHTML=apps.map(app=>`
+<div class="item row">
+<div><b>${esc(app.name)}</b><br><small>${esc(app.platform||"")} · ${esc(app.status||"active")}</small></div>
+<span class="tag">${esc(app.status||"نشط")}</span>
+</div>`).join("")||"<p class='muted'>لا توجد تطبيقات. أضف تطبيقك الأول.</p>";
+}
+
+async function loadTickets(){
+const {data,error}=await db.from("tickets")
+.select("*").eq("workspace_id",workspace.id)
+.order("created_at",{ascending:false});
+if(error){$("ticketsList").textContent=error.message;return;}
+tickets=data||[];
+$("ticketCount").textContent=tickets.length;
+$("openCount").textContent=tickets.filter(ticket=>!["closed","resolved"].includes(ticket.status)).length;
+$("closedCount").textContent=tickets.filter(ticket=>["closed","resolved"].includes(ticket.status)).length;
+
+$("ticketsList").innerHTML=tickets.map(ticket=>`
+<div class="item">
+<div class="row">
+<b>${esc(ticket.subject)}</b>
+<span class="tag">${esc(ticket.status||"open")}</span>
+</div>
+<p class="muted">${esc(ticket.customer_name||"عميل")} · ${esc(ticket.priority||"normal")}</p>
+<p>${esc(ticket.description||"")}</p>
+<button class="secondary" data-close-ticket="${esc(ticket.id)}">إغلاق التذكرة</button>
+</div>`).join("")||"<p class='muted'>لا توجد تذاكر حالياً.</p>";
+}
+
+async function loadStaff(){
+const {data,error}=await db.from("workspace_members")
+.select("*").eq("workspace_id",workspace.id);
+if(error){$("staffList").textContent=error.message;return;}
+$("staffList").innerHTML=(data||[]).map(member=>`
+<div class="item row">
+<span>${esc(member.user_id)}</span><span class="tag">${esc(member.role)}</span>
+</div>`).join("")||"<p class='muted'>لا يوجد أعضاء إضافيون بعد.</p>";
+}
+
+$("addApp").onclick=async()=>{
+const name=prompt("اسم التطبيق:");
+if(!name)return;
+const platform=prompt("المنصة (Android / iOS / Web):","Android")||"Web";
+const {error}=await db.from("apps").insert({
+workspace_id:workspace.id,name,platform,status:"active"
+});
+if(error)alert(error.message);else await loadApps();
+};
+
+$("addTicket").onclick=async()=>{
+const subject=prompt("عنوان التذكرة:");
+if(!subject)return;
+const customer=prompt("اسم العميل:")||"عميل";
+const description=prompt("تفاصيل الطلب:")||"";
+const {error}=await db.from("tickets").insert({
+workspace_id:workspace.id,
+subject,customer_name:customer,description,
+status:"open",priority:"normal",created_by:user.id
+});
+if(error)alert(error.message);else await loadTickets();
+};
+
+$("ticketsList").addEventListener("click",event=>{
+const button=event.target.closest("[data-close-ticket]");
+if(button)closeTicket(button.dataset.closeTicket);
+});
+
+async function closeTicket(id){
+if(!confirm("هل تريد إغلاق التذكرة؟"))return;
+const {error}=await db.from("tickets").update({status:"closed"})
+.eq("id",id).eq("workspace_id",workspace.id);
+if(error)alert(error.message);else await loadTickets();
+}
+
+start();
+</script>
+</body>
+</html>
