@@ -18,3 +18,13 @@ The configured project must have working Auth and the tables/columns used by the
 Enable Row Level Security and ensure policies restrict reads and writes to the authenticated user's workspace. The browser intentionally uses a Supabase publishable key; never put a service-role key in this repository. If email confirmation is enabled, users must confirm their email before signing in.
 
 To connect a different Supabase project, update `SUPABASE_URL` and `SUPABASE_KEY` in `index.html` with that project's URL and publishable key.
+
+## Roles and public support tickets
+
+Run `supabase/roles-and-tickets.sql` once in the Supabase SQL Editor. It creates:
+
+- Owner, admin, staff, and customer workspace roles
+- Row Level Security policies for workspaces, team members, apps, and tickets
+- A public ticket-submission function that does not expose write access to the whole tickets table
+
+Public users can submit tickets. Authenticated users with `owner`, `admin`, or `staff` roles can manage tickets; `owner` and `admin` roles can manage team members. To invite a user to a workspace, the owner or admin can enter the user's Supabase Auth UUID in the Team tab.

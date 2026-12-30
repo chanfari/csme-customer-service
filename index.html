@@ -34,6 +34,8 @@ nav button.active{background:var(--blue)}
 .tag{background:#203b61;color:#a9caff;padding:5px 9px;border-radius:20px;font-size:12px}
 form{display:grid;gap:7px}
 #message{padding:12px;color:#ffc66d}
+.public-ticket{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.public-ticket textarea{min-height:90px;resize:vertical}
 @media(max-width:700px){.grid{grid-template-columns:repeat(2,1fr)}header{padding:15px}main{padding:15px 12px}.stat{padding:13px}}
 </style>
 </head>
@@ -54,6 +56,16 @@ form{display:grid;gap:7px}
 <button type="button" class="secondary" id="signup">إنشاء حساب جديد</button>
 </form>
 <p class="muted">استخدم حساب Supabase Auth الخاص بك. لا توجد بيانات دخول افتراضية؛ أنشئ حسابًا من هنا إذا لم يكن لديك حساب مستخدم بعد.</p>
+<div class="public-ticket">
+<h2>أرسل مشكلة إلى فريق الدعم</h2>
+<form id="publicTicketForm">
+<input id="publicCustomer" placeholder="الاسم أو البريد" required>
+<input id="publicSubject" placeholder="عنوان المشكلة" required>
+<textarea id="publicDescription" placeholder="اشرح المشكلة بالتفصيل" required></textarea>
+<button type="submit" class="secondary">إرسال المشكلة</button>
+</form>
+<div id="publicTicketMessage" role="status" aria-live="polite"></div>
+</div>
 </section>
 
 <section id="app" class="hidden">
@@ -92,7 +104,7 @@ form{display:grid;gap:7px}
 <section id="apps" class="tab card hidden">
 <div class="row">
 <h2>التطبيقات والمنصات</h2>
-<button id="addApp">+ إضافة تطبيق</button>
+<button id="addApp" class="hidden">+ إضافة تطبيق</button>
 </div>
 <div id="appsList"></div>
 </section>
@@ -100,13 +112,16 @@ form{display:grid;gap:7px}
 <section id="tickets" class="tab card hidden">
 <div class="row">
 <h2>مركز التذاكر</h2>
-<button id="addTicket">+ تذكرة جديدة</button>
+<button id="addTicket" class="hidden">+ تذكرة جديدة</button>
 </div>
 <div id="ticketsList"></div>
 </section>
 
 <section id="staff" class="tab card hidden">
-<h2>إدارة الفريق</h2>
+<div class="row">
+<h2>إدارة الفريق والصلاحيات</h2>
+<button id="addStaff" class="hidden">+ إضافة عضو</button>
+</div>
 <p class="muted">أعضاء مساحة العمل والصلاحيات.</p>
 <div id="staffList"></div>
 </section>
@@ -119,7 +134,7 @@ const SUPABASE_URL="https://rbzydybiygyoeyxnxuqw.supabase.co";
 const SUPABASE_KEY="sb_publishable_lxPjOLQSOLfhWDq6CjqFkQ_xB6wywqG";
 const db=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY);
 
-let user=null,workspace=null,apps=[],tickets=[],loading=false;
+let user=null,workspace=null,apps=[],tickets=[],loading=false,currentRole=null;
 const $=id=>document.getElementById(id);
 function msg(text){$("message").textContent=text}
 function authErrorMessage(error){
@@ -172,6 +187,25 @@ msg(authErrorMessage(error));
 
 $("logout").onclick=()=>db?.auth.signOut();
 
+$("publicTicketForm").onsubmit=async event=>{
+event.preventDefault();
+if(!db){$("publicTicketMessage").textContent="تعذر تحميل خدمة التذاكر.";return;}
+$("publicTicketMessage").textContent="جار إرسال المشكلة...";
+try{
+const {error}=await db.rpc("submit_public_ticket",{
+p_workspace_name:"Sofiane - Customer Service Middle East",
+p_customer_name:$("publicCustomer").value,
+p_subject:$("publicSubject").value,
+p_description:$("publicDescription").value
+});
+if(error)throw error;
+$("publicTicketForm").reset();
+$("publicTicketMessage").textContent="تم إرسال المشكلة بنجاح.";
+}catch(error){
+$("publicTicketMessage").textContent=authErrorMessage(error);
+}
+};
+
 async function start(){
 if(!db){msg("تعذر تحميل مكتبة Supabase. تحقق من اتصال الإنترنت ثم أعد تحميل الصفحة.");return;}
 const {data,error}=await db.auth.getSession();
@@ -207,12 +241,38 @@ const {data,error}=await db.from("workspaces")
 
 if(error){alert("خطأ مساحة العمل: "+error.message);return;}
 workspace=data;
+currentRole=workspace?"owner":null;
+if(workspace){
+const {data:ownerMembership}=await db.from("workspace_members")
+.select("user_id").eq("workspace_id",workspace.id).eq("user_id",user.id).maybeSingle();
+if(!ownerMembership){
+await db.from("workspace_members").insert({
+workspace_id:workspace.id,user_id:user.id,role:"owner"
+});
+}
+}
+if(!workspace){
+const {data:membership}=await db.from("workspace_members")
+.select("workspace_id,role").eq("user_id",user.id).limit(1).maybeSingle();
+if(membership){
+const {data:memberWorkspace, error:memberError}=await db.from("workspaces")
+.select("*").eq("id",membership.workspace_id).maybeSingle();
+if(memberError){alert("خطأ مساحة العمل: "+memberError.message);return;}
+workspace=memberWorkspace;
+currentRole=membership.role;
+}
+}
 if(!workspace){
 const {data:newWs,error:err}=await db.from("workspaces")
 .insert({name:"Sofiane - Customer Service Middle East",owner_id:user.id})
 .select().single();
 if(err){alert("تعذر إنشاء مساحة العمل: "+err.message);return;}
 workspace=newWs;
+currentRole="owner";
+const {error:memberError}=await db.from("workspace_members").insert({
+workspace_id:newWs.id,user_id:user.id,role:"owner"
+});
+if(memberError)alert("تعذر حفظ عضو المالك: "+memberError.message);
 }
 await Promise.all([loadApps(),loadTickets(),loadStaff()]);
 }
@@ -224,6 +284,7 @@ const {data,error}=await db.from("apps")
 if(error){$("appsList").textContent=error.message;return;}
 apps=data||[];
 $("appCount").textContent=apps.length;
+$("addApp").classList.toggle("hidden",["customer"].includes(currentRole));
 $("appsList").innerHTML=apps.map(app=>`
 <div class="item row">
 <div><b>${esc(app.name)}</b><br><small>${esc(app.platform||"")} · ${esc(app.status||"active")}</small></div>
@@ -240,6 +301,7 @@ tickets=data||[];
 $("ticketCount").textContent=tickets.length;
 $("openCount").textContent=tickets.filter(ticket=>!["closed","resolved"].includes(ticket.status)).length;
 $("closedCount").textContent=tickets.filter(ticket=>["closed","resolved"].includes(ticket.status)).length;
+$("addTicket").classList.toggle("hidden",["customer"].includes(currentRole));
 
 $("ticketsList").innerHTML=tickets.map(ticket=>`
 <div class="item">
@@ -249,7 +311,9 @@ $("ticketsList").innerHTML=tickets.map(ticket=>`
 </div>
 <p class="muted">${esc(ticket.customer_name||"عميل")} · ${esc(ticket.priority||"normal")}</p>
 <p>${esc(ticket.description||"")}</p>
+${["owner","admin","staff"].includes(currentRole)?`
 <button class="secondary" data-close-ticket="${esc(ticket.id)}">إغلاق التذكرة</button>
+`:""}
 </div>`).join("")||"<p class='muted'>لا توجد تذاكر حالياً.</p>";
 }
 
@@ -257,9 +321,18 @@ async function loadStaff(){
 const {data,error}=await db.from("workspace_members")
 .select("*").eq("workspace_id",workspace.id);
 if(error){$("staffList").textContent=error.message;return;}
+$("addStaff").classList.toggle("hidden",!["owner","admin"].includes(currentRole));
 $("staffList").innerHTML=(data||[]).map(member=>`
 <div class="item row">
 <span>${esc(member.user_id)}</span><span class="tag">${esc(member.role)}</span>
+${["owner","admin"].includes(currentRole)?`
+<select aria-label="دور العضو" data-member-role="${esc(member.user_id)}">
+<option value="owner" ${member.role==="owner"?"selected":""}>مالك</option>
+<option value="admin" ${member.role==="admin"?"selected":""}>مسؤول</option>
+<option value="staff" ${member.role==="staff"?"selected":""}>مشرف عادي</option>
+<option value="customer" ${member.role==="customer"?"selected":""}>عميل</option>
+</select>
+<button class="danger" data-remove-member="${esc(member.user_id)}">حذف</button>`:""}
 </div>`).join("")||"<p class='muted'>لا يوجد أعضاء إضافيون بعد.</p>";
 }
 
@@ -286,9 +359,46 @@ status:"open",priority:"normal",created_by:user.id
 if(error)alert(error.message);else await loadTickets();
 };
 
+$("addStaff").onclick=async()=>{
+const userId=prompt("UUID الخاص بحساب العضو في Supabase:");
+if(!userId)return;
+const role=prompt("الدور: owner أو admin أو staff أو customer","staff")||"staff";
+if(!["owner","admin","staff","customer"].includes(role)){
+alert("الدور غير صالح.");
+return;
+}
+if(role==="owner"&&currentRole!=="owner"){
+alert("لا يمكن منح دور المالك إلا للمالك.");
+return;
+}
+const {error}=await db.from("workspace_members").insert({
+workspace_id:workspace.id,user_id:userId,role
+});
+if(error)alert(error.message);else await loadStaff();
+};
+
 $("ticketsList").addEventListener("click",event=>{
 const button=event.target.closest("[data-close-ticket]");
 if(button)closeTicket(button.dataset.closeTicket);
+});
+
+$("staffList").addEventListener("change",async event=>{
+const select=event.target.closest("[data-member-role]");
+if(!select)return;
+const {error}=await db.from("workspace_members")
+.update({role:select.value}).eq("user_id",select.dataset.memberRole)
+.eq("workspace_id",workspace.id);
+if(error)alert(error.message);else await loadStaff();
+});
+
+$("staffList").addEventListener("click",async event=>{
+const button=event.target.closest("[data-remove-member]");
+if(!button)return;
+if(!confirm("هل تريد حذف عضو الفريق؟"))return;
+const {error}=await db.from("workspace_members")
+.delete().eq("user_id",button.dataset.removeMember)
+.eq("workspace_id",workspace.id);
+if(error)alert(error.message);else await loadStaff();
 });
 
 async function closeTicket(id){
