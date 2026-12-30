@@ -68,6 +68,45 @@ create table if not exists public.workspace_access_requests (
   primary key (workspace_id,user_id)
 );
 
+create table if not exists public.ai_usage_events (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+create index if not exists ai_usage_events_user_created_idx
+on public.ai_usage_events(user_id,created_at desc);
+alter table public.ai_usage_events enable row level security;
+grant select,insert on public.ai_usage_events to service_role;
+grant usage,select on sequence public.ai_usage_events_id_seq to service_role;
+
+create or replace function public.consume_ai_suggestion_quota(p_user_id uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path=public
+as $$
+declare
+  v_usage_count integer;
+begin
+  perform pg_advisory_xact_lock(61001,hashtext(p_user_id::text));
+
+  select count(*) into v_usage_count
+  from public.ai_usage_events
+  where user_id=p_user_id
+    and created_at>=now()-interval '1 hour';
+
+  if v_usage_count>=20 then
+    return false;
+  end if;
+
+  insert into public.ai_usage_events(user_id) values(p_user_id);
+  return true;
+end;
+$$;
+
+revoke all on function public.consume_ai_suggestion_quota(uuid) from public,anon,authenticated;
+grant execute on function public.consume_ai_suggestion_quota(uuid) to service_role;
+
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on public.workspaces to authenticated;
 grant select, insert, update, delete on public.workspace_members to authenticated;
@@ -124,7 +163,7 @@ create policy "users and workspace managers can read access requests"
 on public.workspace_access_requests for select to authenticated
 using (
   user_id=auth.uid()
-  or public.workspace_role(workspace_id) in ('owner','admin')
+  or public.workspace_role(workspace_id)='owner'
 );
 
 create or replace function public.request_workspace_access()

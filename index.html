@@ -9,6 +9,8 @@
 :root{--bg:#070b16;--panel:#111a2c;--line:#2a3b58;--blue:#5487ff;--muted:#a0b0c9;--white:#f4f7ff;--cyan:#54d7ff}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 12% 8%,#162c53 0,transparent 34%),radial-gradient(ellipse at 90% 88%,#122b41 0,transparent 30%),var(--bg);color:var(--white);font-family:Arial,sans-serif}
+body::before{content:"";position:fixed;z-index:-1;inset:-20%;pointer-events:none;background:radial-gradient(circle at 25% 32%,#5487ff22,transparent 18%),radial-gradient(circle at 75% 65%,#54d7ff15,transparent 16%);filter:blur(24px);animation:ambient-drift 18s ease-in-out infinite alternate}
+@keyframes ambient-drift{from{transform:translate3d(-1%,0,0) scale(1)}to{transform:translate3d(1%,2%,0) scale(1.06)}}
 button,input,textarea,select{font:inherit}
 button{cursor:pointer;border:1px solid #7198ff55;border-radius:11px;padding:12px 17px;background:linear-gradient(145deg,#6795ff,#3c68d8);color:white;font-weight:bold;box-shadow:0 8px 22px #3159be35;transition:transform .18s,box-shadow .18s}
 button:hover{transform:translateY(-2px);box-shadow:0 13px 26px #3159be55}
@@ -45,7 +47,10 @@ form{display:grid;gap:7px}
 .auth-options button{width:100%}
 .notice{padding:13px;border:1px solid #75a0ff33;border-radius:12px;background:#5487ff12}
 .pending-row{display:grid;grid-template-columns:minmax(100px,1fr) 150px auto auto;gap:9px;align-items:center}
+.ai-reply{white-space:pre-wrap;line-height:1.7;padding:12px;border-radius:11px;background:#54d7ff0c;border:1px solid #54d7ff30}
+.ai-button{background:linear-gradient(145deg,#20a6bb,#2769ad)}
 @media(max-width:700px){.grid{grid-template-columns:repeat(2,1fr)}header{padding:15px}main{padding:15px 12px}.stat{padding:13px}.pending-row{grid-template-columns:1fr 1fr}.pending-row span{grid-column:1/-1}.auth{margin:4vh 12px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}}
 </style>
 </head>
 <body>
@@ -72,6 +77,7 @@ form{display:grid;gap:7px}
 <div id="phoneCodePanel" class="hidden">
 <input id="phoneCode" inputmode="numeric" autocomplete="one-time-code" placeholder="رمز التحقق">
 <button type="button" id="verifyPhoneCode">تأكيد الرمز وإنشاء/فتح الحساب</button>
+<button type="button" class="secondary" id="resendPhoneCode">إعادة إرسال الرمز</button>
 </div>
 </div>
 <form id="resetPasswordForm" class="hidden">
@@ -179,6 +185,7 @@ const SUPABASE_KEY="sb_publishable_lxPjOLQSOLfhWDq6CjqFkQ_xB6wywqG";
 const db=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY);
 
 let user=null,workspace=null,apps=[],tickets=[],loading=false,currentRole=null,accessPending=false,passwordRecoveryMode=false;
+let smsCooldown=0,smsTimer=null;
 const $=id=>document.getElementById(id);
 function msg(text){$("message").textContent=text}
 function authErrorMessage(error){
@@ -204,6 +211,12 @@ return "تسجيل الهاتف غير مفعّل. فعّل Phone في Supabase 
 if(/sms.*provider|sms.*not configured/i.test(message)){
 return "مزود رسائل SMS غير مضبوط في Supabase. أعد إعداد مزود SMS من إعدادات Authentication.";
 }
+if(/over_sms_send_rate_limit|sms_send_rate_limit/i.test(message)){
+return "تم طلب رسائل كثيرة. انتظر قليلًا ثم أعد المحاولة.";
+}
+if(/sms_send_failed|error sending sms/i.test(message)){
+return "فشل مزوّد SMS في إرسال الرمز. تحقق من رصيد مزوّد الرسائل، Sender ID، وصيغة الرقم الدولي.";
+}
 return message||"تعذر إكمال العملية. حاول مرة أخرى.";
 }
 function showTab(tab){
@@ -218,6 +231,39 @@ $("loginForm").classList.add("hidden");
 $("forgotPassword").classList.add("hidden");
 document.querySelector(".auth-options").classList.add("hidden");
 $("approvalNotice").classList.remove("hidden");
+}
+async function sendPhoneCode(){
+if(!db){msg("تعذر تحميل مكتبة Supabase.");return;}
+const phone=$("phoneNumber").value.trim();
+if(!/^\+[1-9]\d{7,14}$/.test(phone)){
+msg("أدخل رقم الهاتف بالصيغة الدولية، مثل +212600000000.");
+return;
+}
+if(smsCooldown>0){msg(`انتظر ${smsCooldown} ثانية قبل إعادة إرسال الرمز.`);return;}
+msg("جار إرسال رمز SMS...");
+$("sendPhoneCode").disabled=true;
+try{
+const {error}=await db.auth.signInWithOtp({phone,options:{shouldCreateUser:true}});
+if(error)throw error;
+$("phoneCodePanel").classList.remove("hidden");
+msg("تم طلب الرمز. إذا لم يصلك، تحقق من صيغة الرقم الدولي وإعدادات مزود SMS، ثم أعد المحاولة بعد 30 ثانية.");
+smsCooldown=30;
+const updateCooldown=()=>{
+if(smsCooldown<=0){
+clearInterval(smsTimer);
+$("resendPhoneCode").textContent="إعادة إرسال الرمز";
+return;
+}
+$("resendPhoneCode").textContent=`إعادة الإرسال بعد ${smsCooldown} ثانية`;
+smsCooldown-=1;
+};
+updateCooldown();
+smsTimer=setInterval(updateCooldown,1000);
+}catch(error){
+msg(authErrorMessage(error));
+}finally{
+$("sendPhoneCode").disabled=false;
+}
 }
 function esc(value){
 return String(value??"").replace(/[&<>"']/g,c=>({
@@ -263,26 +309,8 @@ button.disabled=false;
 }
 };
 
-$("sendPhoneCode").onclick=async()=>{
-if(!db){msg("تعذر تحميل مكتبة Supabase.");return;}
-const phone=$("phoneNumber").value.trim();
-if(!/^\+[1-9]\d{7,14}$/.test(phone)){
-msg("أدخل رقم الهاتف مع رمز الدولة، مثل +212600000000.");
-return;
-}
-msg("جار إرسال رمز SMS...");
-$("sendPhoneCode").disabled=true;
-try{
-const {error}=await db.auth.signInWithOtp({phone,options:{shouldCreateUser:true}});
-if(error)throw error;
-$("phoneCodePanel").classList.remove("hidden");
-msg("أرسلنا رمز التحقق. أدخله لإكمال التسجيل أو الدخول.");
-}catch(error){
-msg(authErrorMessage(error));
-}finally{
-$("sendPhoneCode").disabled=false;
-}
-};
+$("sendPhoneCode").onclick=sendPhoneCode;
+$("resendPhoneCode").onclick=sendPhoneCode;
 
 $("verifyPhoneCode").onclick=async()=>{
 const phone=$("phoneNumber").value.trim();
@@ -487,6 +515,8 @@ workspace_id:newWs.id,user_id:user.id,role:"owner"
 });
 if(memberError)alert("تعذر حفظ عضو المالك: "+memberError.message);
 }
+const roleNames={owner:"المالك",admin:"المسؤول",staff:"المشرف",customer:"العميل"};
+$("userInfo").textContent=`${user.email||user.phone||"مستخدم"} · ${roleNames[currentRole]||"عضو"}`;
 await Promise.all([loadApps(),loadTickets(),loadStaff()]);
 await loadPendingRequests();
 }
@@ -539,6 +569,8 @@ return `
 ${ticket.customer_app_id?`<p class="muted">معرّف المستخدم في التطبيق: ${esc(ticket.customer_app_id)}</p>`:""}
 <p>${esc(ticket.description||"")}</p>
 ${attachmentLinks.length?`<p>المرفقات: ${attachmentLinks.join(" · ")}</p>`:""}
+<button class="ai-button" data-suggest-reply="${esc(ticket.id)}">اقتراح رد عبر Gemini</button>
+<div class="ai-reply hidden" data-ai-reply="${esc(ticket.id)}" role="status" aria-live="polite"></div>
 ${["owner","admin","staff"].includes(currentRole)?`
 <button class="secondary" data-close-ticket="${esc(ticket.id)}">إغلاق التذكرة</button>
 `:""}
@@ -557,8 +589,8 @@ $("staffList").innerHTML=(data||[]).map(member=>`
 <span>${esc(member.user_id)}</span><span class="tag">${esc(member.role)}</span>
 ${["owner","admin"].includes(currentRole)?`
 <select aria-label="دور العضو" data-member-role="${esc(member.user_id)}">
-<option value="owner" ${member.role==="owner"?"selected":""}>مالك</option>
-<option value="admin" ${member.role==="admin"?"selected":""}>مسؤول</option>
+${currentRole==="owner"?`<option value="owner" ${member.role==="owner"?"selected":""}>مالك</option>
+<option value="admin" ${member.role==="admin"?"selected":""}>مسؤول</option>`:""}
 <option value="staff" ${member.role==="staff"?"selected":""}>مشرف عادي</option>
 <option value="customer" ${member.role==="customer"?"selected":""}>عميل</option>
 </select>
@@ -678,7 +710,34 @@ if(error)alert(error.message);else await loadStaff();
 $("ticketsList").addEventListener("click",event=>{
 const button=event.target.closest("[data-close-ticket]");
 if(button)closeTicket(button.dataset.closeTicket);
+const aiButton=event.target.closest("[data-suggest-reply]");
+if(aiButton)suggestTicketReply(aiButton.dataset.suggestReply,aiButton);
 });
+
+async function suggestTicketReply(ticketId,button){
+const replyElement=$(`[data-ai-reply="${CSS.escape(ticketId)}"]`);
+if(!replyElement)return;
+button.disabled=true;
+replyElement.classList.remove("hidden");
+replyElement.textContent="جار إعداد اقتراح الرد...";
+try{
+const {data,error}=await db.functions.invoke("suggest-ticket-reply",{
+body:{ticket_id:ticketId}
+});
+if(error)throw error;
+if(!data?.reply)throw new Error("لم يصل اقتراح رد صالح.");
+replyElement.textContent=`اقتراح Gemini (راجعه قبل الإرسال):\n${data.reply}`;
+}catch(error){
+let detail=error.message;
+if(error.context instanceof Response){
+const responseBody=await error.context.clone().json().catch(()=>null);
+if(responseBody?.error)detail=responseBody.error;
+}
+replyElement.textContent=`تعذر إنشاء اقتراح الرد: ${detail}`;
+}finally{
+button.disabled=false;
+}
+}
 
 $("staffList").addEventListener("change",async event=>{
 const select=event.target.closest("[data-member-role]");

@@ -32,11 +32,26 @@ Public users can submit tickets. Authenticated users with `owner`, `admin`, or `
 
 The public ticket form accepts the user's ID in the voice-chat app and up to five image/video attachments. Each file must be 10 MB or smaller. Re-run the updated SQL script after pulling changes to add the ticket fields, create the private `support-ticket-attachments` bucket, and apply its upload/read policies. Attachments are private and signed links are available to workspace support staff.
 
+## Gemini reply suggestions
+
+The ticket screen has an optional **Suggest reply with Gemini** action. Suggestions are drafts for staff review and are never sent automatically. The ticket title, description, and priority are sent to Google Gemini to draft the reply; do not include information you are not permitted to share with that provider. The Edge Function authenticates the user, verifies `owner`/`admin`/`staff` access to the ticket, and enforces an atomic limit of 20 suggestions per user per hour. The Gemini API key and Supabase service-role key stay server-side; they are never included in the static page.
+
+1. Run the updated SQL script to create the private AI usage counter table.
+2. In Supabase, open **Edge Functions → Secrets** and add `GEMINI_API_KEY` using a key from Google AI Studio. Supabase provides its own `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` to functions; do not add those keys to GitHub or the browser.
+3. Deploy `supabase/functions/suggest-ticket-reply` with the Supabase CLI from the repository root:
+
+   ```sh
+   supabase functions deploy suggest-ticket-reply --project-ref rbzydybiygyoeyxnxuqw
+   ```
+
+   This is a terminal command, not SQL. The static website deployment does not deploy Supabase Edge Functions.
+
 ## Troubleshooting
 
 - **Email registration without confirmation:** In Supabase, open **Authentication → Sign In / Providers → Email**, enable email sign-ups, and disable **Confirm email**. The workspace owner approves new requests and chooses the member role. This dashboard option must be changed manually; it cannot be set by SQL.
-- **Phone registration:** Enable **Phone** under **Authentication → Sign In / Providers**, configure an SMS provider and sender under **Authentication → Providers / SMS**, then test with an allowed phone. Users receive a one-time SMS code and request workspace access after verification.
+- **Phone registration / missing SMS:** Enable **Phone** under **Authentication → Sign In / Providers**, configure the SMS provider and sender, verify the provider balance/credentials and destination-country permissions, and inspect the provider delivery logs. Enter the number in international format such as `+212...`; the page includes a resend cooldown and displays provider errors. Supabase's SMS delivery depends on your configured provider and account.
 - **Approving accounts:** New accounts request to join the support workspace. The owner opens the Team tab, selects `customer`, `staff`, or `admin`, then approves or rejects. Approved accounts see workspace apps and tickets according to their role.
 - **Password recovery:** Add the GitHub Pages URL to **Authentication → URL Configuration → Redirect URLs**. Email users can request a reset link; phone users sign in with a new SMS code.
 - **Adding apps:** Only owners and admins can add apps. The SQL script grants authenticated table access and RLS still enforces the workspace role.
 - **Receiving support tickets:** Owners, admins, and staff see tickets in the Tickets tab. If loading fails, the page displays the database error. Public ticket submissions are routed to the original support workspace named `Sofiane - Customer Service Middle East`.
+- **WhatsApp communities/groups:** Management of existing WhatsApp communities/groups is not available through the supported WhatsApp Business API. This project does not use unofficial automation that could expose account credentials or risk blocking the number.

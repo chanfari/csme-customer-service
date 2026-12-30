@@ -1,0 +1,2 @@
+[functions.suggest-ticket-reply]
+verify_jwt = true
