@@ -36,6 +36,7 @@ form{display:grid;gap:7px}
 #message{padding:12px;color:#ffc66d}
 .public-ticket{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .public-ticket textarea{min-height:90px;resize:vertical}
+.public-ticket input[type=file]{padding:10px}
 @media(max-width:700px){.grid{grid-template-columns:repeat(2,1fr)}header{padding:15px}main{padding:15px 12px}.stat{padding:13px}}
 </style>
 </head>
@@ -60,8 +61,11 @@ form{display:grid;gap:7px}
 <h2>أرسل مشكلة إلى فريق الدعم</h2>
 <form id="publicTicketForm">
 <input id="publicCustomer" placeholder="الاسم أو البريد" required>
+<input id="publicAppUserId" placeholder="معرّفك داخل تطبيق الدردشة الصوتية (اختياري)">
 <input id="publicSubject" placeholder="عنوان المشكلة" required>
 <textarea id="publicDescription" placeholder="اشرح المشكلة بالتفصيل" required></textarea>
+<label for="publicAttachments" class="muted">صور أو فيديوهات (حتى 5 ملفات، 10 ميغابايت لكل ملف)</label>
+<input id="publicAttachments" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" multiple>
 <button type="submit" class="secondary">إرسال المشكلة</button>
 </form>
 <div id="publicTicketMessage" role="status" aria-live="polite"></div>
@@ -191,18 +195,47 @@ $("publicTicketForm").onsubmit=async event=>{
 event.preventDefault();
 if(!db){$("publicTicketMessage").textContent="تعذر تحميل خدمة التذاكر.";return;}
 $("publicTicketMessage").textContent="جار إرسال المشكلة...";
+const files=Array.from($("publicAttachments").files||[]);
+const submitButton=$("publicTicketForm").querySelector("button[type=submit]");
+const extensions={
+"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif",
+"video/mp4":"mp4","video/webm":"webm","video/quicktime":"mov"
+};
+if(files.length>5){
+$("publicTicketMessage").textContent="يمكن إرفاق 5 ملفات كحد أقصى.";
+return;
+}
+if(files.some(file=>!extensions[file.type]||file.size>10*1024*1024)){
+$("publicTicketMessage").textContent="الملفات المسموحة صور JPEG أو PNG أو WebP أو GIF وفيديو MP4 أو WebM أو MOV، بحد أقصى 10 ميغابايت للملف.";
+return;
+}
+const submissionId=crypto.randomUUID();
+const attachmentPaths=[];
+submitButton.disabled=true;
 try{
+for(const file of files){
+const path=`incoming/${submissionId}/${crypto.randomUUID()}.${extensions[file.type]}`;
+const {error:uploadError}=await db.storage.from("support-ticket-attachments")
+.upload(path,file,{contentType:file.type,upsert:false});
+if(uploadError)throw uploadError;
+attachmentPaths.push(path);
+}
 const {error}=await db.rpc("submit_public_ticket",{
 p_workspace_name:"Sofiane - Customer Service Middle East",
 p_customer_name:$("publicCustomer").value,
+p_customer_app_id:$("publicAppUserId").value,
 p_subject:$("publicSubject").value,
-p_description:$("publicDescription").value
+p_description:$("publicDescription").value,
+p_submission_id:submissionId,
+p_attachment_paths:attachmentPaths
 });
 if(error)throw error;
 $("publicTicketForm").reset();
 $("publicTicketMessage").textContent="تم إرسال المشكلة بنجاح.";
 }catch(error){
 $("publicTicketMessage").textContent=authErrorMessage(error);
+}finally{
+submitButton.disabled=false;
 }
 };
 
@@ -302,19 +335,29 @@ $("ticketCount").textContent=tickets.length;
 $("openCount").textContent=tickets.filter(ticket=>!["closed","resolved"].includes(ticket.status)).length;
 $("closedCount").textContent=tickets.filter(ticket=>["closed","resolved"].includes(ticket.status)).length;
 $("addTicket").classList.toggle("hidden",["customer"].includes(currentRole));
-
-$("ticketsList").innerHTML=tickets.map(ticket=>`
+const renderedTickets=await Promise.all(tickets.map(async ticket=>{
+const attachmentLinks=await Promise.all((ticket.attachments||[]).map(async (path,index)=>{
+const {data,error}=await db.storage.from("support-ticket-attachments")
+.createSignedUrl(path,3600);
+if(error)return `<span class="muted">تعذر فتح مرفق</span>`;
+return `<a href="${esc(data.signedUrl)}" target="_blank" rel="noopener noreferrer">مرفق ${index+1}</a>`;
+}));
+return `
 <div class="item">
 <div class="row">
 <b>${esc(ticket.subject)}</b>
 <span class="tag">${esc(ticket.status||"open")}</span>
 </div>
 <p class="muted">${esc(ticket.customer_name||"عميل")} · ${esc(ticket.priority||"normal")}</p>
+${ticket.customer_app_id?`<p class="muted">معرّف المستخدم في التطبيق: ${esc(ticket.customer_app_id)}</p>`:""}
 <p>${esc(ticket.description||"")}</p>
+${attachmentLinks.length?`<p>المرفقات: ${attachmentLinks.join(" · ")}</p>`:""}
 ${["owner","admin","staff"].includes(currentRole)?`
 <button class="secondary" data-close-ticket="${esc(ticket.id)}">إغلاق التذكرة</button>
 `:""}
-</div>`).join("")||"<p class='muted'>لا توجد تذاكر حالياً.</p>";
+</div>`;
+}));
+$("ticketsList").innerHTML=renderedTickets.join("")||"<p class='muted'>لا توجد تذاكر حالياً.</p>";
 }
 
 async function loadStaff(){

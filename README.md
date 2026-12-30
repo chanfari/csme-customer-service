@@ -21,10 +21,12 @@ To connect a different Supabase project, update `SUPABASE_URL` and `SUPABASE_KEY
 
 ## Roles and public support tickets
 
-Run `supabase/roles-and-tickets.sql` once in the Supabase SQL Editor. It creates:
+Run `supabase/roles-and-tickets.sql` in the Supabase SQL Editor. It is safe to rerun after updates and creates:
 
 - Owner, admin, staff, and customer workspace roles
 - Row Level Security policies for workspaces, team members, apps, and tickets
 - A public ticket-submission function that does not expose write access to the whole tickets table
 
-Public users can submit tickets. Authenticated users with `owner`, `admin`, or `staff` roles can manage tickets; `owner` and `admin` roles can manage team members. To invite a user to a workspace, the owner or admin can enter the user's Supabase Auth UUID in the Team tab.
+Public users can submit tickets. Authenticated users with `owner`, `admin`, or `staff` roles can view and manage tickets; `owner` and `admin` roles can manage team members. To invite a user to a workspace, the owner or admin can enter the user's Supabase Auth UUID in the Team tab.
+
+The public ticket form accepts the user's ID in the voice-chat app and up to five image/video attachments. Each file must be 10 MB or smaller. Re-run the updated SQL script after pulling changes to add the ticket fields, create the private `support-ticket-attachments` bucket, and apply its upload/read policies. Attachments are private and signed links are available to workspace support staff.

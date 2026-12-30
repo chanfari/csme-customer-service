@@ -4,8 +4,17 @@
 alter table public.workspace_members
 add column if not exists role text;
 
+update public.workspace_members wm
+set role=case
+  when w.owner_id=wm.user_id then 'owner'
+  when wm.role is null or wm.role='owner' then 'staff'
+  else wm.role
+end
+from public.workspaces w
+where wm.workspace_id=w.id;
+
 update public.workspace_members
-set role='owner'
+set role='staff'
 where role is null;
 
 alter table public.workspace_members
@@ -44,6 +53,7 @@ as $$
   limit 1;
 $$;
 
+revoke all on function public.workspace_role(uuid) from public, anon;
 grant execute on function public.workspace_role(uuid) to authenticated;
 
 alter table public.workspaces enable row level security;
@@ -101,7 +111,7 @@ with check (public.workspace_role(workspace_id) in ('owner','admin'));
 drop policy if exists "members can read tickets" on public.tickets;
 create policy "members can read tickets"
 on public.tickets for select to authenticated
-using (public.workspace_role(workspace_id) is not null);
+using (public.workspace_role(workspace_id) in ('owner','admin','staff'));
 
 drop policy if exists "staff can manage tickets" on public.tickets;
 create policy "staff can manage tickets"
@@ -109,11 +119,58 @@ on public.tickets for all to authenticated
 using (public.workspace_role(workspace_id) in ('owner','admin','staff'))
 with check (public.workspace_role(workspace_id) in ('owner','admin','staff'));
 
+alter table public.tickets
+add column if not exists customer_app_id text,
+add column if not exists attachments text[] not null default '{}';
+
+insert into storage.buckets(
+  id,name,public,file_size_limit,allowed_mime_types
+) values (
+  'support-ticket-attachments',
+  'support-ticket-attachments',
+  false,
+  10485760,
+  array['image/jpeg','image/png','image/webp','image/gif',
+        'video/mp4','video/webm','video/quicktime']
+)
+on conflict (id) do update
+set public=false,
+    file_size_limit=excluded.file_size_limit,
+    allowed_mime_types=excluded.allowed_mime_types;
+
+drop policy if exists "public can upload support ticket media" on storage.objects;
+create policy "public can upload support ticket media"
+on storage.objects for insert to anon, authenticated
+with check (
+  bucket_id='support-ticket-attachments'
+  and (storage.foldername(name))[1]='incoming'
+  and (storage.foldername(name))[2] ~* '^[0-9a-f-]{36}$'
+  and array_length(storage.foldername(name),1)=2
+);
+
+drop policy if exists "workspace staff can read ticket media" on storage.objects;
+create policy "workspace staff can read ticket media"
+on storage.objects for select to authenticated
+using (
+  bucket_id='support-ticket-attachments'
+  and exists (
+    select 1
+    from public.tickets t
+    where t.attachments @> array[storage.objects.name]::text[]
+      and public.workspace_role(t.workspace_id) in ('owner','admin','staff')
+  )
+);
+
+drop function if exists public.submit_public_ticket(text,text,text,text);
+
 create or replace function public.submit_public_ticket(
   p_workspace_name text,
   p_customer_name text,
+  p_customer_app_id text,
   p_subject text,
-  p_description text
+  p_description text,
+  p_submission_id text,
+  p_attachment_paths text[]
 )
 returns text
 language plpgsql
@@ -124,8 +181,25 @@ declare
   v_workspace_id uuid;
   v_ticket_id text;
 begin
+  if p_submission_id !~* '^[0-9a-f-]{36}$' then
+    raise exception 'Invalid submission identifier';
+  end if;
+
   if coalesce(length(trim(p_subject)),0)=0 then
     raise exception 'Ticket subject is required';
+  end if;
+
+  if cardinality(coalesce(p_attachment_paths,'{}')) > 5 then
+    raise exception 'A maximum of 5 attachments is allowed';
+  end if;
+
+  if exists (
+    select 1
+    from unnest(coalesce(p_attachment_paths,'{}')) as attachment(path)
+    where path not like 'incoming/'||p_submission_id||'/%'
+       or path !~* '\.(jpg|jpeg|png|webp|gif|mp4|webm|mov)$'
+  ) then
+    raise exception 'Invalid attachment path';
   end if;
 
   select id into v_workspace_id
@@ -138,11 +212,13 @@ begin
   end if;
 
   insert into public.tickets(
-    workspace_id, subject, customer_name, description,
+    workspace_id, subject, customer_name, customer_app_id,
+    description, attachments,
     status, priority
   ) values (
     v_workspace_id, trim(p_subject),
-    nullif(trim(p_customer_name),''), trim(p_description),
+    nullif(trim(p_customer_name),''), nullif(trim(p_customer_app_id),''),
+    trim(p_description), coalesce(p_attachment_paths,'{}'),
     'open', 'normal'
   )
   returning id::text into v_ticket_id;
@@ -151,4 +227,5 @@ begin
 end;
 $$;
 
-grant execute on function public.submit_public_ticket(text,text,text,text) to anon, authenticated;
+revoke all on function public.submit_public_ticket(text,text,text,text,text,text,text[]) from public;
+grant execute on function public.submit_public_ticket(text,text,text,text,text,text,text[]) to anon, authenticated;
