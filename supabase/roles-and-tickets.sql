@@ -56,17 +56,32 @@ $$;
 revoke all on function public.workspace_role(uuid) from public, anon;
 grant execute on function public.workspace_role(uuid) to authenticated;
 
+create table if not exists public.workspace_access_requests (
+  workspace_id uuid not null references public.workspaces(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  email text,
+  phone text,
+  status text not null default 'pending'
+    check (status in ('pending','approved','rejected')),
+  requested_at timestamptz not null default now(),
+  reviewed_at timestamptz,
+  reviewed_by uuid references auth.users(id),
+  primary key (workspace_id,user_id)
+);
+
 grant usage on schema public to anon, authenticated;
 grant select, insert, update, delete on public.workspaces to authenticated;
 grant select, insert, update, delete on public.workspace_members to authenticated;
 grant select, insert, update, delete on public.apps to authenticated;
 grant select, insert, update, delete on public.tickets to authenticated;
+grant select on public.workspace_access_requests to authenticated;
 grant usage, select on all sequences in schema public to authenticated;
 
 alter table public.workspaces enable row level security;
 alter table public.workspace_members enable row level security;
 alter table public.apps enable row level security;
 alter table public.tickets enable row level security;
+alter table public.workspace_access_requests enable row level security;
 
 drop policy if exists "owners and members can read workspaces" on public.workspaces;
 create policy "owners and members can read workspaces"
@@ -103,6 +118,162 @@ with check (
     and role in ('staff','customer')
   )
 );
+
+drop policy if exists "users and workspace managers can read access requests"
+on public.workspace_access_requests;
+create policy "users and workspace managers can read access requests"
+on public.workspace_access_requests for select to authenticated
+using (
+  user_id=auth.uid()
+  or public.workspace_role(workspace_id) in ('owner','admin')
+);
+
+create or replace function public.request_workspace_access()
+returns text
+language plpgsql
+security definer
+set search_path=public
+as $$
+declare
+  v_user_id uuid:=auth.uid();
+  v_workspace_id uuid;
+  v_status text;
+  v_email text;
+  v_phone text;
+begin
+  if v_user_id is null then
+    raise exception 'Authentication required';
+  end if;
+
+  select id into v_workspace_id
+  from public.workspaces
+  where name='Sofiane - Customer Service Middle East'
+  order by created_at
+  limit 1;
+
+  if v_workspace_id is null then
+    return 'not_configured';
+  end if;
+
+  if public.workspace_role(v_workspace_id) is not null then
+    return 'approved';
+  end if;
+
+  select email,phone into v_email,v_phone
+  from auth.users where id=v_user_id;
+
+  insert into public.workspace_access_requests(
+    workspace_id,user_id,email,phone,status,requested_at,reviewed_at,reviewed_by
+  ) values (
+    v_workspace_id,v_user_id,v_email,v_phone,'pending',now(),null,null
+  )
+  on conflict (workspace_id,user_id) do update
+    set email=excluded.email,
+        phone=excluded.phone,
+        status='pending',
+        requested_at=now(),
+        reviewed_at=null,
+        reviewed_by=null
+    where public.workspace_access_requests.status in ('rejected','approved');
+
+  select status into v_status
+  from public.workspace_access_requests
+  where workspace_id=v_workspace_id and user_id=v_user_id;
+
+  return v_status;
+end;
+$$;
+
+revoke all on function public.request_workspace_access() from public, anon;
+grant execute on function public.request_workspace_access() to authenticated;
+
+create or replace function public.approve_workspace_access(
+  p_user_id uuid,
+  p_role text
+)
+returns void
+language plpgsql
+security definer
+set search_path=public
+as $$
+declare
+  v_workspace_id uuid;
+  v_caller_role text;
+begin
+  if p_role not in ('admin','staff','customer') then
+    raise exception 'Invalid membership role';
+  end if;
+
+  select id into v_workspace_id
+  from public.workspaces
+  where name='Sofiane - Customer Service Middle East'
+  order by created_at
+  limit 1;
+
+  v_caller_role:=public.workspace_role(v_workspace_id);
+  if v_caller_role<>'owner' then
+    raise exception 'Only the workspace owner may approve access requests';
+  end if;
+  if not exists (
+    select 1 from public.workspace_access_requests
+    where workspace_id=v_workspace_id
+      and user_id=p_user_id
+      and status='pending'
+  ) then
+    raise exception 'Pending access request not found';
+  end if;
+
+  update public.workspace_members
+  set role=p_role
+  where workspace_id=v_workspace_id and user_id=p_user_id;
+
+  if not found then
+    insert into public.workspace_members(workspace_id,user_id,role)
+    values(v_workspace_id,p_user_id,p_role);
+  end if;
+
+  update public.workspace_access_requests
+  set status='approved',reviewed_at=now(),reviewed_by=auth.uid()
+  where workspace_id=v_workspace_id and user_id=p_user_id;
+end;
+$$;
+
+revoke all on function public.approve_workspace_access(uuid,text) from public, anon;
+grant execute on function public.approve_workspace_access(uuid,text) to authenticated;
+
+create or replace function public.reject_workspace_access(p_user_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path=public
+as $$
+declare
+  v_workspace_id uuid;
+  v_caller_role text;
+begin
+  select id into v_workspace_id
+  from public.workspaces
+  where name='Sofiane - Customer Service Middle East'
+  order by created_at
+  limit 1;
+
+  v_caller_role:=public.workspace_role(v_workspace_id);
+  if v_caller_role<>'owner' then
+    raise exception 'Only the workspace owner may reject access requests';
+  end if;
+
+  update public.workspace_access_requests
+  set status='rejected',reviewed_at=now(),reviewed_by=auth.uid()
+  where workspace_id=v_workspace_id and user_id=p_user_id and status='pending';
+
+  if not found then
+    raise exception 'Pending access request not found';
+  end if;
+end;
+$$;
+
+revoke all on function public.reject_workspace_access(uuid) from public, anon;
+grant execute on function public.reject_workspace_access(uuid) to authenticated;
 
 drop policy if exists "members can read apps" on public.apps;
 create policy "members can read apps"

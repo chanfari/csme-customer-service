@@ -6,21 +6,25 @@
 <title>Customer Service Middle East</title>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
-:root{--bg:#090e1b;--panel:#111a2c;--line:#25334a;--blue:#5487ff;--muted:#91a2bd;--white:#f4f7ff}
+:root{--bg:#070b16;--panel:#111a2c;--line:#2a3b58;--blue:#5487ff;--muted:#a0b0c9;--white:#f4f7ff;--cyan:#54d7ff}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--white);font-family:Arial,sans-serif}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 12% 8%,#162c53 0,transparent 34%),radial-gradient(ellipse at 90% 88%,#122b41 0,transparent 30%),var(--bg);color:var(--white);font-family:Arial,sans-serif}
 button,input,textarea,select{font:inherit}
-button{cursor:pointer;border:0;border-radius:9px;padding:12px 17px;background:var(--blue);color:white;font-weight:bold}
-input,textarea,select{width:100%;padding:13px;background:#0b1425;border:1px solid var(--line);border-radius:9px;color:white;margin:7px 0}
-header{padding:18px 5%;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}
-.logo{font-size:19px;font-weight:bold;color:#75a0ff}
+button{cursor:pointer;border:1px solid #7198ff55;border-radius:11px;padding:12px 17px;background:linear-gradient(145deg,#6795ff,#3c68d8);color:white;font-weight:bold;box-shadow:0 8px 22px #3159be35;transition:transform .18s,box-shadow .18s}
+button:hover{transform:translateY(-2px);box-shadow:0 13px 26px #3159be55}
+button:disabled{opacity:.6;cursor:wait;transform:none}
+input,textarea,select{width:100%;padding:13px;background:#0b1425;border:1px solid var(--line);border-radius:11px;color:white;margin:7px 0;outline:none}
+input:focus,textarea:focus,select:focus{border-color:var(--cyan);box-shadow:0 0 0 3px #54d7ff22}
+header{padding:18px 5%;border-bottom:1px solid #ffffff12;display:flex;justify-content:space-between;align-items:center;background:#091121aa;backdrop-filter:blur(16px);box-shadow:0 10px 35px #0003}
+.logo{font-size:19px;font-weight:bold;color:#91b3ff;text-shadow:0 0 22px #5487ff66}
 small,.muted{color:var(--muted)}
-main{max-width:1250px;margin:auto;padding:25px 18px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:15px;padding:20px;margin-bottom:17px}
-.auth{max-width:420px;margin:9vh auto}
+main{max-width:1250px;margin:auto;padding:30px 18px}
+.card{background:linear-gradient(145deg,#152139eF,#10182beF);border:1px solid #b4d0ff20;border-radius:18px;padding:22px;margin-bottom:18px;box-shadow:0 18px 50px #0004,inset 0 1px #ffffff0b;transform:perspective(1000px) rotateX(.25deg);transition:transform .2s,border-color .2s}
+.card:hover{transform:perspective(1000px) rotateX(0) translateY(-2px);border-color:#75a0ff55}
+.auth{max-width:480px;margin:7vh auto;backdrop-filter:blur(18px);box-shadow:0 25px 80px #0007,0 0 55px #5487ff12}
 h1{font-size:25px}h2{font-size:19px}
 .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:13px}
-.stat{background:#14223b;padding:20px;border-radius:12px}
+.stat{background:linear-gradient(145deg,#192c4b,#101c31);padding:20px;border:1px solid #a9c9ff18;border-radius:14px;box-shadow:0 14px 28px #0003,inset 0 1px #ffffff0a;transform:perspective(700px) rotateY(-2deg)}
 .stat strong{display:block;font-size:27px;margin-top:10px;color:#79a3ff}
 nav{display:flex;gap:8px;flex-wrap:wrap;margin:20px 0}
 nav button{background:#18253b}
@@ -37,7 +41,11 @@ form{display:grid;gap:7px}
 .public-ticket{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .public-ticket textarea{min-height:90px;resize:vertical}
 .public-ticket input[type=file]{padding:10px}
-@media(max-width:700px){.grid{grid-template-columns:repeat(2,1fr)}header{padding:15px}main{padding:15px 12px}.stat{padding:13px}}
+.auth-options{display:grid;gap:8px;margin-top:10px}
+.auth-options button{width:100%}
+.notice{padding:13px;border:1px solid #75a0ff33;border-radius:12px;background:#5487ff12}
+.pending-row{display:grid;grid-template-columns:minmax(100px,1fr) 150px auto auto;gap:9px;align-items:center}
+@media(max-width:700px){.grid{grid-template-columns:repeat(2,1fr)}header{padding:15px}main{padding:15px 12px}.stat{padding:13px}.pending-row{grid-template-columns:1fr 1fr}.pending-row span{grid-column:1/-1}.auth{margin:4vh 12px}}
 </style>
 </head>
 <body>
@@ -56,7 +64,26 @@ form{display:grid;gap:7px}
 <button type="submit">تسجيل الدخول</button>
 <button type="button" class="secondary" id="signup">إنشاء حساب جديد</button>
 </form>
-<p class="muted">للانضمام إلى فريق موجود، أنشئ حسابًا بهذا البريد ثم اطلب من المالك إضافتك من تبويب الفريق.</p>
+<button type="button" class="secondary" id="forgotPassword">نسيت كلمة المرور؟</button>
+<div class="auth-options">
+<h2>الدخول برقم الهاتف</h2>
+<input id="phoneNumber" type="tel" inputmode="tel" autocomplete="tel" placeholder="+212600000000">
+<button type="button" id="sendPhoneCode">إرسال رمز SMS</button>
+<div id="phoneCodePanel" class="hidden">
+<input id="phoneCode" inputmode="numeric" autocomplete="one-time-code" placeholder="رمز التحقق">
+<button type="button" id="verifyPhoneCode">تأكيد الرمز وإنشاء/فتح الحساب</button>
+</div>
+</div>
+<form id="resetPasswordForm" class="hidden">
+<h2>تعيين كلمة مرور جديدة</h2>
+<input id="newPassword" type="password" autocomplete="new-password" minlength="6" placeholder="كلمة المرور الجديدة" required>
+<button type="submit">حفظ كلمة المرور</button>
+</form>
+<div id="approvalNotice" class="notice hidden" role="status" aria-live="polite">
+تم استلام طلبك. انتظر موافقة مالك مساحة العمل؛ سيحدد المالك دورك قبل إتاحة الدخول.
+<button type="button" class="secondary" id="refreshApproval">التحقق من حالة الطلب</button>
+</div>
+<p class="muted">طلبات الحسابات الجديدة تُرسل إلى المالك للموافقة وتحديد الدور. يحتاج تسجيل الهاتف إلى إعداد مزوّد SMS في Supabase.</p>
 <div class="public-ticket">
 <h2>أرسل مشكلة إلى فريق الدعم</h2>
 <form id="publicTicketForm">
@@ -139,6 +166,8 @@ form{display:grid;gap:7px}
 </div>
 <p class="muted">أعضاء مساحة العمل والصلاحيات.</p>
 <div id="staffList"></div>
+<h2 id="pendingTitle" class="hidden">طلبات الانضمام المعلّقة</h2>
+<div id="pendingRequests"></div>
 </section>
 </main>
 </section>
@@ -149,7 +178,7 @@ const SUPABASE_URL="https://rbzydybiygyoeyxnxuqw.supabase.co";
 const SUPABASE_KEY="sb_publishable_lxPjOLQSOLfhWDq6CjqFkQ_xB6wywqG";
 const db=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY);
 
-let user=null,workspace=null,apps=[],tickets=[],loading=false,currentRole=null;
+let user=null,workspace=null,apps=[],tickets=[],loading=false,currentRole=null,accessPending=false,passwordRecoveryMode=false;
 const $=id=>document.getElementById(id);
 function msg(text){$("message").textContent=text}
 function authErrorMessage(error){
@@ -169,12 +198,26 @@ return "أكد بريدك الإلكتروني من رسالة Supabase ثم ح�
 if(/password should be at least|password.*characters/i.test(message)){
 return "كلمة المرور قصيرة؛ أدخل 6 أحرف على الأقل.";
 }
+if(/phone.*not enabled|phone provider.*disabled/i.test(message)){
+return "تسجيل الهاتف غير مفعّل. فعّل Phone في Supabase Authentication ثم أعد المحاولة.";
+}
+if(/sms.*provider|sms.*not configured/i.test(message)){
+return "مزود رسائل SMS غير مضبوط في Supabase. أعد إعداد مزود SMS من إعدادات Authentication.";
+}
 return message||"تعذر إكمال العملية. حاول مرة أخرى.";
 }
 function showTab(tab){
 document.querySelectorAll(".tab").forEach(x=>x.classList.add("hidden"));
 $(tab).classList.remove("hidden");
 document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("active",x.dataset.tab===tab));
+}
+function showPendingApproval(){
+$("app").classList.add("hidden");
+$("auth").classList.remove("hidden");
+$("loginForm").classList.add("hidden");
+$("forgotPassword").classList.add("hidden");
+document.querySelector(".auth-options").classList.add("hidden");
+$("approvalNotice").classList.remove("hidden");
 }
 function esc(value){
 return String(value??"").replace(/[&<>"']/g,c=>({
@@ -209,13 +252,88 @@ const {data,error}=await db.auth.signUp({
 email:$("email").value,password:$("password").value
 });
 if(error)msg(authErrorMessage(error));
+else if(data.user?.identities?.length===0)msg("هذا البريد مسجّل من قبل. سجّل الدخول أو استخدم استعادة كلمة المرور.");
 else msg(data.session
-?"تم إنشاء الحساب وتسجيل الدخول. إذا كنت تنضم إلى فريق، اطلب من المالك إضافتك."
-:"تم إنشاء الحساب. افتح رسالة التأكيد في بريدك الإلكتروني، ثم سجّل الدخول واطلب من المالك إضافتك للفريق.");
+?"تم إنشاء الحساب. أرسلنا طلب انضمام إلى المالك للموافقة."
+:"تم إنشاء الحساب، لكن Supabase يطلب تأكيد البريد. لإلغاء رسالة التأكيد عطّل Confirm email من إعدادات Auth، ثم سجّل مجددًا.");
 }catch(error){
 msg(authErrorMessage(error));
 }finally{
 button.disabled=false;
+}
+};
+
+$("sendPhoneCode").onclick=async()=>{
+if(!db){msg("تعذر تحميل مكتبة Supabase.");return;}
+const phone=$("phoneNumber").value.trim();
+if(!/^\+[1-9]\d{7,14}$/.test(phone)){
+msg("أدخل رقم الهاتف مع رمز الدولة، مثل +212600000000.");
+return;
+}
+msg("جار إرسال رمز SMS...");
+$("sendPhoneCode").disabled=true;
+try{
+const {error}=await db.auth.signInWithOtp({phone,options:{shouldCreateUser:true}});
+if(error)throw error;
+$("phoneCodePanel").classList.remove("hidden");
+msg("أرسلنا رمز التحقق. أدخله لإكمال التسجيل أو الدخول.");
+}catch(error){
+msg(authErrorMessage(error));
+}finally{
+$("sendPhoneCode").disabled=false;
+}
+};
+
+$("verifyPhoneCode").onclick=async()=>{
+const phone=$("phoneNumber").value.trim();
+const token=$("phoneCode").value.trim();
+if(!token){msg("أدخل رمز SMS أولًا.");return;}
+$("verifyPhoneCode").disabled=true;
+try{
+const {error}=await db.auth.verifyOtp({phone,token,type:"sms"});
+if(error)throw error;
+}catch(error){
+msg(authErrorMessage(error));
+}finally{
+$("verifyPhoneCode").disabled=false;
+}
+};
+
+$("forgotPassword").onclick=async()=>{
+if(!$("email").value.trim()){
+msg("أدخل بريدك الإلكتروني أولًا، ثم اضغط «نسيت كلمة المرور؟».");
+return;
+}
+$("forgotPassword").disabled=true;
+msg("جار إرسال رابط استعادة كلمة المرور...");
+try{
+const {error}=await db.auth.resetPasswordForEmail($("email").value.trim(),{
+redirectTo:`${location.origin}${location.pathname}`
+});
+if(error)throw error;
+msg("إذا كان البريد مسجلًا، سيصلك رابط لإعادة تعيين كلمة المرور.");
+}catch(error){
+msg(authErrorMessage(error));
+}finally{
+$("forgotPassword").disabled=false;
+}
+};
+
+$("refreshApproval").onclick=()=>load();
+
+$("resetPasswordForm").onsubmit=async event=>{
+event.preventDefault();
+try{
+const {error}=await db.auth.updateUser({password:$("newPassword").value});
+if(error)throw error;
+$("resetPasswordForm").reset();
+$("resetPasswordForm").classList.add("hidden");
+$("loginForm").classList.remove("hidden");
+$("forgotPassword").classList.remove("hidden");
+passwordRecoveryMode=false;
+msg("تم تحديث كلمة المرور. يمكنك تسجيل الدخول بها الآن.");
+}catch(error){
+msg(authErrorMessage(error));
 }
 };
 
@@ -276,6 +394,13 @@ if(error){msg(error.message);return;}
 if(data.session){user=data.session.user;await load();}
 }
 db?.auth.onAuthStateChange((event,session)=>{
+if(event==="PASSWORD_RECOVERY"){
+passwordRecoveryMode=true;
+$("loginForm").classList.add("hidden");
+$("forgotPassword").classList.add("hidden");
+$("resetPasswordForm").classList.remove("hidden");
+msg("أدخل كلمة المرور الجديدة.");
+}
 if(event==="SIGNED_IN"&&session){
 user=session.user;
 setTimeout(()=>load(),0);
@@ -283,22 +408,33 @@ setTimeout(()=>load(),0);
 if(event==="SIGNED_OUT"){
 user=null;
 workspace=null;
+$("loginForm").classList.remove("hidden");
+$("forgotPassword").classList.remove("hidden");
+document.querySelector(".auth-options").classList.remove("hidden");
+$("approvalNotice").classList.add("hidden");
 $("app").classList.add("hidden");
 $("auth").classList.remove("hidden");
 }
 });
 
 async function load(){
-if(loading||!user)return;
+if(loading||!user||passwordRecoveryMode)return;
 loading=true;
+$("approvalNotice").classList.add("hidden");
 $("auth").classList.add("hidden");
 $("app").classList.remove("hidden");
-$("userInfo").textContent=user.email;
-try{await loadWorkspace();}
+$("userInfo").textContent=user.email||user.phone||"مستخدم";
+try{
+await loadWorkspace();
+if(accessPending)showPendingApproval();
+}
 finally{loading=false;}
 }
 
 async function loadWorkspace(){
+workspace=null;
+currentRole=null;
+accessPending=false;
 const {data:memberships,error:membershipError}=await db.from("workspace_members")
 .select("workspace_id,role").eq("user_id",user.id);
 if(membershipError){alert("تعذر تحميل عضوية الفريق: "+membershipError.message);return;}
@@ -320,6 +456,15 @@ workspace=ownedWorkspace;
 currentRole=workspace?"owner":null;
 }
 
+if(!workspace){
+const {data:requestStatus,error:requestError}=await db.rpc("request_workspace_access");
+if(requestError){alert("تعذر إرسال طلب الانضمام: "+requestError.message);return;}
+if(requestStatus!=="not_configured"){
+accessPending=true;
+return;
+}
+}
+
 if(workspace&&currentRole==="owner"&&!memberships?.some(member=>member.workspace_id===workspace.id)){
 const {error:ownerMembershipError}=await db.from("workspace_members").insert({
 workspace_id:workspace.id,user_id:user.id,role:"owner"
@@ -330,7 +475,7 @@ if(ownerMembershipError)alert("تعذر حفظ عضوية المالك: "+ownerM
 if(!workspace){
 const {data:newWs,error:err}=await db.from("workspaces")
 .insert({
-name:user.email?`${user.email} - مساحة العمل`:"مساحة العمل الجديدة",
+name:"Sofiane - Customer Service Middle East",
 owner_id:user.id
 })
 .select().single();
@@ -343,6 +488,7 @@ workspace_id:newWs.id,user_id:user.id,role:"owner"
 if(memberError)alert("تعذر حفظ عضو المالك: "+memberError.message);
 }
 await Promise.all([loadApps(),loadTickets(),loadStaff()]);
+await loadPendingRequests();
 }
 
 async function loadApps(){
@@ -419,6 +565,44 @@ ${["owner","admin"].includes(currentRole)?`
 <button class="danger" data-remove-member="${esc(member.user_id)}">حذف</button>`:""}
 </div>`).join("")||"<p class='muted'>لا يوجد أعضاء إضافيون بعد.</p>";
 }
+
+async function loadPendingRequests(){
+const canApprove=currentRole==="owner";
+$("pendingTitle").classList.toggle("hidden",!canApprove);
+if(!canApprove){$("pendingRequests").innerHTML="";return;}
+const {data,error}=await db.from("workspace_access_requests")
+.select("user_id,email,phone,requested_at")
+.eq("workspace_id",workspace.id).eq("status","pending")
+.order("requested_at",{ascending:true});
+if(error){$("pendingRequests").textContent="تعذر تحميل طلبات الانضمام: "+error.message;return;}
+$("pendingRequests").innerHTML=(data||[]).map(request=>`
+<div class="item pending-row">
+<span>${esc(request.email||request.phone||request.user_id)}</span>
+<select aria-label="الدور بعد الموافقة" data-approval-role="${esc(request.user_id)}">
+<option value="staff">مشرف عادي</option>
+<option value="customer">عميل</option>
+<option value="admin" ${currentRole==="owner"?"":"disabled"}>مسؤول</option>
+</select>
+<button data-approve-user="${esc(request.user_id)}">موافقة</button>
+<button class="danger" data-reject-user="${esc(request.user_id)}">رفض</button>
+</div>`).join("")||"<p class='muted'>لا توجد طلبات انضمام معلّقة.</p>";
+}
+
+async function reviewAccessRequest(userId,approve){
+const role=$(`[data-approval-role="${CSS.escape(userId)}"]`)?.value||"staff";
+const functionName=approve?"approve_workspace_access":"reject_workspace_access";
+const args=approve?{p_user_id:userId,p_role:role}:{p_user_id:userId};
+const {error}=await db.rpc(functionName,args);
+if(error){alert("تعذر تحديث طلب الانضمام: "+error.message);return;}
+await Promise.all([loadPendingRequests(),loadStaff()]);
+}
+
+$("pendingRequests").addEventListener("click",event=>{
+const approve=event.target.closest("[data-approve-user]");
+const reject=event.target.closest("[data-reject-user]");
+if(approve)reviewAccessRequest(approve.dataset.approveUser,true);
+if(reject)reviewAccessRequest(reject.dataset.rejectUser,false);
+});
 
 $("addApp").onclick=()=>{
 $("addAppForm").classList.toggle("hidden");
