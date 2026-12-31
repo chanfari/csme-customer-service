@@ -555,7 +555,15 @@ if(memberError)alert("تعذر حفظ عضو المالك: "+memberError.message
 }
 const roleNames={owner:"المالك",admin:"المسؤول",staff:"المشرف",customer:"العميل"};
 $("userInfo").textContent=`${user.email||user.phone||"مستخدم"} · ${roleNames[currentRole]||"عضو"}`;
-await Promise.all([loadApps(),loadTickets(),loadStaff()]);
+await Promise.all([
+loadApps(),
+currentRole==="customer"?Promise.resolve():loadTickets(),
+currentRole==="customer"?Promise.resolve():loadStaff()
+]);
+document.querySelectorAll('nav button[data-tab="tickets"],nav button[data-tab="staff"]').forEach(button=>{
+button.classList.toggle("hidden",currentRole==="customer");
+});
+if(currentRole==="customer"){showTab("apps");}
 await loadPendingRequests();
 }
 
@@ -571,6 +579,8 @@ $("appCount").textContent=apps.length;
 $("appsList").innerHTML=apps.map(app=>`
 <div class="item row">
 <div><b>${esc(app.name)}</b><br><small>${esc(app.platform||"")} · ${esc(app.status||"active")}</small></div>
+${["owner","admin"].includes(currentRole)?`
+<button class="danger" data-delete-app="${esc(app.id)}">حذف التطبيق</button>`:""}
 <span class="tag">${esc(app.status||"نشط")}</span>
 </div>`).join("")||"<p class='muted'>لا توجد تطبيقات. أضف تطبيقك الأول.</p>";
 }
@@ -613,6 +623,8 @@ ${attachmentLinks.length?`<p>المرفقات: ${attachmentLinks.join(" · ")}</
 ${["owner","admin","staff"].includes(currentRole)?`
 <button class="secondary" data-close-ticket="${esc(ticket.id)}">إغلاق التذكرة</button>
 `:""}
+${["owner","admin"].includes(currentRole)?`
+<button class="danger" data-delete-ticket="${esc(ticket.id)}">حذف التذكرة</button>`:""}
 </div>`;
 }));
 $("ticketsList").innerHTML=renderedTickets.join("")||"<p class='muted'>لا توجد تذاكر حالياً.</p>";
@@ -633,7 +645,8 @@ ${currentRole==="owner"?`<option value="owner" ${member.role==="owner"?"selected
 <option value="staff" ${member.role==="staff"?"selected":""}>مشرف عادي</option>
 <option value="customer" ${member.role==="customer"?"selected":""}>عميل</option>
 </select>
-<button class="danger" data-remove-member="${esc(member.user_id)}">حذف</button>`:""}
+${(currentRole==="owner"&&member.user_id!==user.id)||(currentRole==="admin"&&["staff","customer"].includes(member.role))?`
+<button class="danger" data-remove-member="${esc(member.user_id)}">حذف</button>`:""}`:""}
 </div>`).join("")||"<p class='muted'>لا يوجد أعضاء إضافيون بعد.</p>";
 }
 
@@ -708,6 +721,19 @@ button.disabled=false;
 }
 };
 
+$("appsList").addEventListener("click",async event=>{
+const button=event.target.closest("[data-delete-app]");
+if(!button)return;
+if(!["owner","admin"].includes(currentRole)){
+alert("حذف التطبيقات متاح للمالك والمسؤول فقط.");
+return;
+}
+if(!confirm("هل تريد حذف التطبيق؟"))return;
+const {error}=await db.from("apps").delete()
+.eq("id",button.dataset.deleteApp).eq("workspace_id",workspace.id);
+if(error)alert(error.message);else await loadApps();
+});
+
 $("addTicket").onclick=async()=>{
 const subject=prompt("عنوان التذكرة:");
 if(!subject)return;
@@ -733,8 +759,9 @@ $("ticketMessage").textContent="تم إنشاء التذكرة واستلامه�
 $("addStaff").onclick=async()=>{
 const userId=prompt("UUID الخاص بحساب العضو في Supabase:");
 if(!userId)return;
-const role=prompt("الدور: owner أو admin أو staff أو customer","staff")||"staff";
-if(!["owner","admin","staff","customer"].includes(role)){
+const allowedRoles=currentRole==="owner"?["owner","admin","staff","customer"]:["staff","customer"];
+const role=prompt(`الدور: ${allowedRoles.join(" أو ")}`,"staff")||"staff";
+if(!allowedRoles.includes(role)){
 alert("الدور غير صالح.");
 return;
 }
@@ -753,6 +780,8 @@ const button=event.target.closest("[data-close-ticket]");
 if(button)closeTicket(button.dataset.closeTicket);
 const aiButton=event.target.closest("[data-suggest-reply]");
 if(aiButton)suggestTicketReply(aiButton.dataset.suggestReply,aiButton);
+const deleteButton=event.target.closest("[data-delete-ticket]");
+if(deleteButton)deleteTicket(deleteButton.dataset.deleteTicket);
 });
 
 async function suggestTicketReply(ticketId,button){
@@ -802,6 +831,17 @@ if(error)alert(error.message);else await loadStaff();
 async function closeTicket(id){
 if(!confirm("هل تريد إغلاق التذكرة؟"))return;
 const {error}=await db.from("tickets").update({status:"closed"})
+.eq("id",id).eq("workspace_id",workspace.id);
+if(error)alert(error.message);else await loadTickets();
+}
+
+async function deleteTicket(id){
+if(!["owner","admin"].includes(currentRole)){
+alert("حذف التذاكر متاح للمالك والمسؤول فقط.");
+return;
+}
+if(!confirm("هل تريد حذف التذكرة نهائيًا؟"))return;
+const {error}=await db.from("tickets").delete()
 .eq("id",id).eq("workspace_id",workspace.id);
 if(error)alert(error.message);else await loadTickets();
 }

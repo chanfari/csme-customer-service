@@ -146,15 +146,23 @@ using (
 );
 
 drop policy if exists "owners and admins can manage membership" on public.workspace_members;
-create policy "owners and admins can manage membership"
+drop policy if exists "owners can manage all membership" on public.workspace_members;
+drop policy if exists "admins can manage staff and customers" on public.workspace_members;
+
+create policy "owners can manage all membership"
 on public.workspace_members for all to authenticated
-using (public.workspace_role(workspace_id) in ('owner','admin'))
+using (public.workspace_role(workspace_id)='owner')
+with check (public.workspace_role(workspace_id)='owner');
+
+create policy "admins can manage staff and customers"
+on public.workspace_members for all to authenticated
+using (
+  public.workspace_role(workspace_id)='admin'
+  and role in ('staff','customer')
+)
 with check (
-  public.workspace_role(workspace_id)='owner'
-  or (
-    public.workspace_role(workspace_id)='admin'
-    and role in ('staff','customer')
-  )
+  public.workspace_role(workspace_id)='admin'
+  and role in ('staff','customer')
 );
 
 drop policy if exists "users and workspace managers can read access requests"
@@ -330,10 +338,21 @@ on public.tickets for select to authenticated
 using (public.workspace_role(workspace_id) in ('owner','admin','staff'));
 
 drop policy if exists "staff can manage tickets" on public.tickets;
-create policy "staff can manage tickets"
-on public.tickets for all to authenticated
+drop policy if exists "ticket support can insert and update" on public.tickets;
+drop policy if exists "owner and admin can delete tickets" on public.tickets;
+
+create policy "ticket support can insert"
+on public.tickets for insert to authenticated
+with check (public.workspace_role(workspace_id) in ('owner','admin','staff'));
+
+create policy "ticket support can update"
+on public.tickets for update to authenticated
 using (public.workspace_role(workspace_id) in ('owner','admin','staff'))
 with check (public.workspace_role(workspace_id) in ('owner','admin','staff'));
+
+create policy "owner and admin can delete tickets"
+on public.tickets for delete to authenticated
+using (public.workspace_role(workspace_id) in ('owner','admin'));
 
 alter table public.tickets
 add column if not exists customer_app_id text,

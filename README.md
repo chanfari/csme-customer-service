@@ -57,3 +57,19 @@ The ticket screen has an optional **Suggest reply with Gemini** action. Suggesti
 - **Adding apps:** Only owners and admins can add apps. The SQL script grants authenticated table access and RLS still enforces the workspace role.
 - **Receiving support tickets:** Owners, admins, and staff see tickets in the Tickets tab. If loading fails, the page displays the database error. Public ticket submissions are routed to the original support workspace named `Sofiane - Customer Service Middle East`.
 - **WhatsApp communities/groups:** Management of existing WhatsApp communities/groups is not available through the supported WhatsApp Business API. This project does not use unofficial automation that could expose account credentials or risk blocking the number.
+
+## Role permissions
+
+| Action | Owner | Admin | Staff | Customer |
+|---|---|---|---|---|
+| View apps | Yes | Yes | Yes | Yes |
+| Add/delete apps | Yes | Yes | No | No |
+| View tickets | Yes | Yes | Yes | No |
+| Create/close tickets | Yes | Yes | Yes | No |
+| Delete tickets | Yes | Yes | No | No |
+| Use Gemini reply draft | Yes | Yes | Yes | No |
+| View team | Yes | Yes | Yes | No |
+| Add/change/remove team members | Yes | Add staff/customer; cannot edit owner/admin | No | No |
+| Approve/reject join requests | Yes | No | No | No |
+
+The page hides and disables unavailable controls. Supabase RLS and role-checked database functions also reject unauthorized direct API calls.
