@@ -32,6 +32,8 @@ Public users can submit tickets. Authenticated users with `owner`, `admin`, or `
 
 The public ticket form accepts the user's ID in the voice-chat app and up to five image/video attachments. Each file must be 10 MB or smaller. Re-run the updated SQL script after pulling changes to add the ticket fields, create the private `support-ticket-attachments` bucket, and apply its upload/read policies. Attachments are private and signed links are available to workspace support staff.
 
+The public ticket form also requires a complaint owner's phone number. The selected country code is combined with the local number and stored in E.164 format, for example `+212600000000`. Support staff can see the saved phone number on the ticket.
+
 ## Gemini reply suggestions
 
 The ticket screen has an optional **Suggest reply with Gemini** action. Suggestions are drafts for staff review and are never sent automatically. The ticket title, description, and priority are sent to Google Gemini to draft the reply; do not include information you are not permitted to share with that provider. The Edge Function authenticates the user, verifies `owner`/`admin`/`staff` access to the ticket, and enforces an atomic limit of 20 suggestions per user per hour. The Gemini API key and Supabase service-role key stay server-side; they are never included in the static page.

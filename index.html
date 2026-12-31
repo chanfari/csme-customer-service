@@ -95,6 +95,31 @@ form{display:grid;gap:7px}
 <form id="publicTicketForm">
 <input id="publicCustomer" placeholder="الاسم أو البريد" required>
 <input id="publicAppUserId" placeholder="معرّفك داخل تطبيق الدردشة الصوتية" required>
+<select id="publicCountryCode" required aria-label="رمز بلد صاحب الشكوى">
+<option value="+212">المغرب (+212)</option>
+<option value="+213">الجزائر (+213)</option>
+<option value="+216">تونس (+216)</option>
+<option value="+218">ليبيا (+218)</option>
+<option value="+20">مصر (+20)</option>
+<option value="+966">السعودية (+966)</option>
+<option value="+971">الإمارات (+971)</option>
+<option value="+974">قطر (+974)</option>
+<option value="+973">البحرين (+973)</option>
+<option value="+965">الكويت (+965)</option>
+<option value="+968">عمان (+968)</option>
+<option value="+962">الأردن (+962)</option>
+<option value="+961">لبنان (+961)</option>
+<option value="+963">سوريا (+963)</option>
+<option value="+964">العراق (+964)</option>
+<option value="+970">فلسطين (+970)</option>
+<option value="+967">اليمن (+967)</option>
+<option value="+1">الولايات المتحدة/كندا (+1)</option>
+<option value="+44">المملكة المتحدة (+44)</option>
+<option value="+33">فرنسا (+33)</option>
+<option value="+34">إسبانيا (+34)</option>
+<option value="+49">ألمانيا (+49)</option>
+</select>
+<input id="publicPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="رقم صاحب الشكوى بدون رمز البلد" pattern="[0-9 ()-]{6,18}" required>
 <input id="publicSubject" placeholder="عنوان المشكلة" required>
 <textarea id="publicDescription" placeholder="اشرح المشكلة بالتفصيل" required></textarea>
 <label for="publicAttachments" class="muted">صور أو فيديوهات (حتى 5 ملفات، 10 ميغابايت لكل ملف)</label>
@@ -270,6 +295,13 @@ return String(value??"").replace(/[&<>"']/g,c=>({
 "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
 }[c]));
 }
+function normalizePhone(countryCode,rawPhone){
+const digits=String(rawPhone||"").replace(/\D/g,"");
+return `${countryCode}${digits}`;
+}
+function validateNormalizedPhone(phone){
+return /^\+[1-9]\d{7,14}$/.test(phone);
+}
 document.querySelectorAll("nav button").forEach(button=>button.onclick=()=>showTab(button.dataset.tab));
 document.querySelectorAll("[data-open-tab]").forEach(button=>button.onclick=()=>showTab(button.dataset.openTab));
 
@@ -385,6 +417,11 @@ if(files.some(file=>!extensions[file.type]||file.size>10*1024*1024)){
 $("publicTicketMessage").textContent="الملفات المسموحة صور JPEG أو PNG أو WebP أو GIF وفيديو MP4 أو WebM أو MOV، بحد أقصى 10 ميغابايت للملف.";
 return;
 }
+const publicPhone=normalizePhone($("publicCountryCode").value,$("publicPhone").value);
+if(!validateNormalizedPhone(publicPhone)){
+$("publicTicketMessage").textContent="رقم الهاتف غير صالح. أدخل الرقم المحلي فقط واختر رمز البلد الصحيح.";
+return;
+}
 const submissionId=crypto.randomUUID();
 const attachmentPaths=[];
 submitButton.disabled=true;
@@ -399,6 +436,7 @@ attachmentPaths.push(path);
 const {error}=await db.rpc("submit_public_ticket",{
 p_workspace_name:"Sofiane - Customer Service Middle East",
 p_customer_name:$("publicCustomer").value,
+p_customer_phone:publicPhone,
 p_customer_app_id:$("publicAppUserId").value,
 p_subject:$("publicSubject").value,
 p_description:$("publicDescription").value,
@@ -566,6 +604,7 @@ return `
 <span class="tag">${esc(ticket.status||"open")}</span>
 </div>
 <p class="muted">${esc(ticket.customer_name||"عميل")} · ${esc(ticket.priority||"normal")}</p>
+${ticket.customer_phone?`<p class="muted">رقم صاحب الشكوى: ${esc(ticket.customer_phone)}</p>`:""}
 ${ticket.customer_app_id?`<p class="muted">معرّف المستخدم في التطبيق: ${esc(ticket.customer_app_id)}</p>`:""}
 <p>${esc(ticket.description||"")}</p>
 ${attachmentLinks.length?`<p>المرفقات: ${attachmentLinks.join(" · ")}</p>`:""}
@@ -673,12 +712,14 @@ $("addTicket").onclick=async()=>{
 const subject=prompt("عنوان التذكرة:");
 if(!subject)return;
 const customer=prompt("اسم العميل:")||"عميل";
+const customerPhone=prompt("رقم صاحب الشكوى مع رمز البلد، مثل +212600000000:");
+if(!customerPhone||!validateNormalizedPhone(customerPhone.trim())){alert("رقم الهاتف غير صالح أو مفقود.");return;}
 const customerAppId=prompt("معرّف العميل داخل تطبيق الدردشة الصوتية:");
 if(!customerAppId)return;
 const description=prompt("تفاصيل الطلب:")||"";
 const {error}=await db.from("tickets").insert({
 workspace_id:workspace.id,
-subject,customer_name:customer,customer_app_id:customerAppId,description,
+subject,customer_name:customer,customer_phone:customerPhone.trim(),customer_app_id:customerAppId,description,
 status:"open",priority:"normal",created_by:user.id
 });
 if(error){

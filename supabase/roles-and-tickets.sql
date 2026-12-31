@@ -337,6 +337,7 @@ with check (public.workspace_role(workspace_id) in ('owner','admin','staff'));
 
 alter table public.tickets
 add column if not exists customer_app_id text,
+add column if not exists customer_phone text,
 add column if not exists attachments text[] not null default '{}';
 
 insert into storage.buckets(
@@ -386,6 +387,7 @@ drop function if exists public.submit_public_ticket(text,text,text,text);
 create or replace function public.submit_public_ticket(
   p_workspace_name text,
   p_customer_name text,
+  p_customer_phone text,
   p_customer_app_id text,
   p_subject text,
   p_description text,
@@ -407,6 +409,11 @@ begin
 
   if coalesce(length(trim(p_subject)),0)=0 then
     raise exception 'Ticket subject is required';
+  end if;
+
+  if coalesce(length(trim(p_customer_phone)),0)=0
+     or p_customer_phone !~ '^\+[1-9][0-9]{7,14}$' then
+    raise exception 'Valid international customer phone is required';
   end if;
 
   if coalesce(length(trim(p_customer_app_id)),0)=0 then
@@ -436,12 +443,13 @@ begin
   end if;
 
   insert into public.tickets(
-    workspace_id, subject, customer_name, customer_app_id,
+    workspace_id, subject, customer_name, customer_phone, customer_app_id,
     description, attachments,
     status, priority
   ) values (
     v_workspace_id, trim(p_subject),
-    nullif(trim(p_customer_name),''), nullif(trim(p_customer_app_id),''),
+    nullif(trim(p_customer_name),''), trim(p_customer_phone),
+    nullif(trim(p_customer_app_id),''),
     trim(p_description), coalesce(p_attachment_paths,'{}'),
     'open', 'normal'
   )
@@ -451,5 +459,8 @@ begin
 end;
 $$;
 
-revoke all on function public.submit_public_ticket(text,text,text,text,text,text,text[]) from public;
-grant execute on function public.submit_public_ticket(text,text,text,text,text,text,text[]) to anon, authenticated;
+drop function if exists public.submit_public_ticket(text,text,text,text);
+drop function if exists public.submit_public_ticket(text,text,text,text,text,text,text[]);
+
+revoke all on function public.submit_public_ticket(text,text,text,text,text,text,text,text[]) from public;
+grant execute on function public.submit_public_ticket(text,text,text,text,text,text,text,text[]) to anon, authenticated;
